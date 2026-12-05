@@ -103,6 +103,41 @@ describe('filters', () => {
       const result = run('<div uppercase>hello <strong>world</strong></div>')
       expect(result).toBe('<div>HELLO <strong>WORLD</strong></div>')
     })
+
+    it('does not change attributes of nested elements', () => {
+      expect(run('<p uppercase>Read <a href="https://example.com/Docs?id=aBc">the docs</a></p>'))
+        .toBe('<p>READ <a href="https://example.com/Docs?id=aBc">THE DOCS</a></p>')
+      expect(run('<p lowercase>See <img src="https://cdn.example.com/Logo.PNG" alt="Logo"></p>'))
+        .toBe('<p>see <img src="https://cdn.example.com/Logo.PNG" alt="Logo"></p>')
+    })
+
+    it('does not change tag names of nested elements', () => {
+      expect(run('<p replace="a|o">Hi <a href="https://example.com/a">a</a></p>'))
+        .toBe('<p>Hi <a href="https://example.com/a">o</a></p>')
+    })
+
+    it('does not change comments', () => {
+      expect(run('<p uppercase>hi <!-- keep Me --></p>')).toBe('<p>HI <!-- keep Me --></p>')
+    })
+
+    it('applies to the whole content once', () => {
+      expect(run('<p append="!">Hi <b>x</b></p>')).toBe('<p>Hi <b>x</b>!</p>')
+    })
+
+    it('keeps private-use characters in text', () => {
+      expect(run('<p uppercase> a <b>b</b></p>')).toBe('<p> A <b>B</b></p>')
+    })
+
+    it('escapes nested markup', () => {
+      expect(run('<p escape>Hi <b>x</b></p>')).toBe('<p>Hi &lt;b&gt;x&lt;/b&gt;</p>')
+    })
+
+    it('passes nested markup to custom filters', () => {
+      const result = run('<p strip-tags>Hi <b>x</b></p>', {
+        'strip-tags': str => str.replace(/<[^>]+>/g, ''),
+      })
+      expect(result).toBe('<p>Hi x</p>')
+    })
   })
 
   describe('elements without filters', () => {

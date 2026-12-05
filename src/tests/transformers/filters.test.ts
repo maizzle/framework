@@ -132,6 +132,33 @@ describe('filters', () => {
       expect(run('<p escape>Hi <b>x</b></p>')).toBe('<p>Hi &lt;b&gt;x&lt;/b&gt;</p>')
     })
 
+    it('counts only text in size', () => {
+      expect(run('<p size>Hi <b>there</b></p>')).toBe('<p>8</p>')
+    })
+
+    it('counts private-use characters in text', () => {
+      expect(run('<p size> <b>b</b></p>')).toBe('<p>3</p>')
+    })
+
+    it('slices by text position', () => {
+      expect(run('<p slice="3">Hi <b>there</b></p>')).toBe('<p><b>there</b></p>')
+      expect(run('<p slice="0,5">Hi <b>there</b> you</p>')).toBe('<p>Hi <b>th</b></p>')
+    })
+
+    it('truncates by text length', () => {
+      expect(run('<p truncate="8">Hi <b>there</b></p>')).toBe('<p>Hi <b>there</b></p>')
+      expect(run('<p truncate="5">Hi <b>there</b> you</p>')).toBe('<p>Hi <b>th...</b></p>')
+    })
+
+    it('drops markup after the truncation point', () => {
+      expect(run('<p truncate="2">Hi <img src="a.png"> there</p>')).toBe('<p>Hi...</p>')
+    })
+
+    it('does not count markup as words', () => {
+      expect(run('<p truncate-words="2">One <img src="a.png"> two three</p>'))
+        .toBe('<p>One <img src="a.png"> two...</p>')
+    })
+
     it('passes nested markup to custom filters', () => {
       const result = run('<p strip-tags>Hi <b>x</b></p>', {
         'strip-tags': str => str.replace(/<[^>]+>/g, ''),

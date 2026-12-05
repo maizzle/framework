@@ -2,7 +2,8 @@ import { Text } from 'domhandler'
 import type { ChildNode, Element } from 'domhandler'
 import { parse, serialize } from '../../utils/ast/index.ts'
 import { protectMarkers } from '../../utils/output-markers.ts'
-import { defaults } from './defaults.ts'
+import { defaults, noMarkup } from './defaults.ts'
+import type { MarkupTest } from './defaults.ts'
 
 export type { FilterFunction } from './defaults.ts'
 export type FiltersConfig = false | Record<string, (str: string, value: string) => string>
@@ -36,10 +37,12 @@ const SENTINEL = '\uFFFF'
  * Every tag and comment is swapped for a single private-use
  * character the filter won't change, then put back. This
  * keeps the content as one string, so `append` etc.
- * still apply once to the whole element.
+ * still apply once to the whole element. The filter
+ * also gets a test for those characters, so the
+ * ones that count can count only the text.
  */
-function filterText(html: string, fn: (str: string) => string): string {
-  if (!html.includes('<')) return fn(html)
+function filterText(html: string, fn: (str: string, isMarkup: MarkupTest) => string): string {
+  if (!html.includes('<')) return fn(html, noMarkup)
 
   const taken = new Set(html.match(PLACEHOLDER))
   const markup = new Map<string, string>()
@@ -75,9 +78,9 @@ function filterText(html: string, fn: (str: string) => string): string {
   const hidden = walk(parse(html))
 
   // More tags than placeholders: fall back to filtering the raw HTML
-  if (overflow) return fn(html)
+  if (overflow) return fn(html, noMarkup)
 
-  return fn(hidden).replace(PLACEHOLDER, char => markup.get(char) ?? char)
+  return fn(hidden, char => markup.has(char)).replace(PLACEHOLDER, char => markup.get(char) ?? char)
 }
 
 /**
@@ -148,7 +151,7 @@ export function filtersDom(dom: ChildNode[], custom: FiltersConfig = {}): ChildN
         const fn = allFilters[name]
 
         return fn === defaults[name] && !MARKUP_FILTERS.has(name)
-          ? filterText(acc, s => fn(s, value))
+          ? filterText(acc, (s, isMarkup) => fn(s, value, isMarkup))
           : fn(acc, value)
       }, str),
     )

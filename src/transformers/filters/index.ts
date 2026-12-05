@@ -21,6 +21,66 @@ function walkBottomUp(nodes: ChildNode[], callback: (node: ChildNode) => void): 
 }
 
 /**
+ * Built-in filters that are meant to work on the markup itself,
+ * so they get the raw HTML instead of the text-only view.
+ */
+const MARKUP_FILTERS = new Set(['escape', 'escape-once', 'url-encode'])
+
+const PLACEHOLDER_FIRST = 0xE100
+const PLACEHOLDER_LAST = 0xF8FF
+const PLACEHOLDER = /[\uE100-\uF8FF]/g
+const SENTINEL = '\uFFFF'
+
+/**
+ * Run a text filter on HTML without letting it touch the markup.
+ * Every tag and comment is swapped for a single private-use
+ * character the filter won't change, then put back. This
+ * keeps the content as one string, so `append` etc.
+ * still apply once to the whole element.
+ */
+function filterText(html: string, fn: (str: string) => string): string {
+  if (!html.includes('<')) return fn(html)
+
+  const taken = new Set(html.match(PLACEHOLDER))
+  const markup = new Map<string, string>()
+  let code = PLACEHOLDER_FIRST
+  let overflow = false
+
+  const hide = (piece: string): string => {
+    while (taken.has(String.fromCharCode(code))) code++
+    if (code > PLACEHOLDER_LAST) {
+      overflow = true
+      return ''
+    }
+
+    const char = String.fromCharCode(code++)
+    markup.set(char, piece)
+    return char
+  }
+
+  const walk = (nodes: ChildNode[]): string => nodes.map((node) => {
+    if (node.type === 'text') return serialize([node])
+
+    const el = node as Element
+
+    if (el.type !== 'tag' || !el.children.length) return hide(serialize([node]))
+
+    const children = el.children
+    el.children = [new Text(SENTINEL)]
+    const [open, close = ''] = serialize([el]).split(SENTINEL)
+
+    return hide(open) + walk(children) + (close && hide(close))
+  }).join('')
+
+  const hidden = walk(parse(html))
+
+  // More tags than placeholders: fall back to filtering the raw HTML
+  if (overflow) return fn(html)
+
+  return fn(hidden).replace(PLACEHOLDER, char => markup.get(char) ?? char)
+}
+
+/**
  * Apply transformation functions to the content of elements that have
  * matching filter attributes. Multiple filters on the same element are
  * executed in the order the attributes are defined.
@@ -84,7 +144,13 @@ export function filtersDom(dom: ChildNode[], custom: FiltersConfig = {}): ChildN
 
     // Apply each filter in attribute order, leaving output and <Raw> markers intact
     content = protectMarkers(content, str =>
-      matched.reduce((acc, { name, value }) => allFilters[name](acc, value), str),
+      matched.reduce((acc, { name, value }) => {
+        const fn = allFilters[name]
+
+        return fn === defaults[name] && !MARKUP_FILTERS.has(name)
+          ? filterText(acc, s => fn(s, value))
+          : fn(acc, value)
+      }, str),
     )
 
     for (const { name } of matched) {

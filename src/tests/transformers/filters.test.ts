@@ -156,6 +156,7 @@ describe('filters', () => {
 
     it('drops markup after the truncation point', () => {
       expect(run('<p truncate="2">Hi <img src="a.png"> there</p>')).toBe('<p>Hi...</p>')
+      expect(run('<p truncate="-1"><img src="a.png"></p>')).toBe('<p>...</p>')
     })
 
     it('does not count markup as words', () => {

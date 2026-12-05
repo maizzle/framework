@@ -54,9 +54,6 @@ function textSlice(str: string, start: number, end: number | undefined, isMarkup
   const first = clamp(start)
   const last = end === undefined ? length : clamp(end)
 
-  // Nothing is cut away, so keep the markup too, even if there's no text
-  if (first === 0 && last === length) return str
-
   if (last <= first) return ''
 
   const from = first === 0 ? 0 : positions[first - 1] + 1
@@ -115,6 +112,9 @@ export const defaults: Record<string, BuiltinFilter> = {
   },
   size: (str, _, isMarkup = noMarkup) => String(textPositions(str, isMarkup).length),
   slice: (str, value, isMarkup = noMarkup) => {
+    // No text means nothing to slice, so keep the markup
+    if (!textPositions(str, isMarkup).length) return str
+
     const args = value.split(',').map(s => Number.parseInt(s.trim(), 10))
     return textSlice(str, args[0], args[1], isMarkup)
   },

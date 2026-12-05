@@ -145,6 +145,10 @@ describe('filters', () => {
       expect(run('<p slice="0,5">Hi <b>there</b> you</p>')).toBe('<p>Hi <b>th</b></p>')
     })
 
+    it('keeps markup-only content when slicing the full range', () => {
+      expect(run('<p slice="0"><img src="a.png"></p>')).toBe('<p><img src="a.png"></p>')
+    })
+
     it('truncates by text length', () => {
       expect(run('<p truncate="8">Hi <b>there</b></p>')).toBe('<p>Hi <b>there</b></p>')
       expect(run('<p truncate="5">Hi <b>there</b> you</p>')).toBe('<p>Hi <b>th...</b></p>')

@@ -3,6 +3,8 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import Raw from '../../components/Raw.vue'
 import { render } from '../../render/index.ts'
+import { RenderContextKey, type RenderContext } from '../../composables/renderContext.ts'
+import { rawMarker } from '../../utils/raw.ts'
 
 function renderProp(props: Record<string, string> = {}) {
   const app = createSSRApp({
@@ -25,6 +27,32 @@ describe('Raw component (direct prop)', () => {
   it('preserves HTML in content', async () => {
     const html = await renderProp({ content: '<a href="x">y</a>' })
     expect(html).toBe('<a href="x">y</a>')
+  })
+})
+
+describe('Raw component (inside a render context)', () => {
+  function renderWithContext(ctx: RenderContext, contents: string[]) {
+    const app = createSSRApp({
+      render: () => h('div', contents.map(content => h(Raw, { content }))),
+    })
+    app.provide(RenderContextKey, ctx)
+    return renderToString(app)
+  }
+
+  it('emits markers and stashes content on the context', async () => {
+    const ctx: RenderContext = { sfcEventHandlers: [] }
+    const html = await renderWithContext(ctx, ['{{ a }}', '{{ b }}'])
+
+    expect(ctx.raw?.blocks).toEqual(['{{ a }}', '{{ b }}'])
+    expect(html).toBe(`<div>${rawMarker(ctx.raw!.nonce, 0)}${rawMarker(ctx.raw!.nonce, 1)}</div>`)
+  })
+
+  it('reuses an existing raw store on the context', async () => {
+    const ctx: RenderContext = { sfcEventHandlers: [], raw: { nonce: 'abc', blocks: ['x'] } }
+    const html = await renderWithContext(ctx, ['{{ a }}'])
+
+    expect(ctx.raw!.blocks).toEqual(['x', '{{ a }}'])
+    expect(html).toBe(`<div>${rawMarker('abc', 1)}</div>`)
   })
 })
 

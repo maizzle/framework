@@ -1,4 +1,6 @@
-import { resolve, dirname, relative } from 'pathe'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { resolve, dirname, relative, isAbsolute } from 'pathe'
 import type { ChildNode, Element } from 'domhandler'
 import { walk } from '../utils/ast/index.ts'
 import { decodeStyleEntities } from '../utils/decodeStyleEntities.ts'
@@ -12,9 +14,46 @@ import type { MaizzleConfig } from '../types/config.ts'
  * Only CSS that imports Tailwind (or @maizzle/tailwindcss) needs @source
  * directives. Plain CSS without Tailwind imports doesn't need scanning
  * and would pass through @source directives unconsumed.
+ *
+ * Local imports are followed, so a style tag that imports a user
+ * stylesheet which in turn imports Tailwind (e.g. `@import "#tailwind.css"`
+ * or `@import "../tailwind.css"`) is detected too.
  */
-function usesTailwind(css: string): boolean {
-  return /((@import|@reference)\s+["'](tailwindcss|@maizzle\/tailwindcss)|@tailwind\s)/.test(css)
+function usesTailwind(css: string, fromDir: string, seen = new Set<string>()): boolean {
+  if (/((@import|@reference)\s+["'](tailwindcss|@maizzle\/tailwindcss)|@tailwind\s)/.test(css)) return true
+
+  for (const [, spec] of css.matchAll(/@(?:import|reference)\s+["']([^"']+)["']/g)) {
+    const file = resolveCssImport(spec, fromDir)
+    if (!file || seen.has(file)) continue
+    seen.add(file)
+
+    let content: string
+    try {
+      content = readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+
+    if (usesTailwind(content, dirname(file), seen)) return true
+  }
+
+  return false
+}
+
+/**
+ * Resolve a CSS import specifier to a file path: relative and absolute
+ * paths against `fromDir`, anything else (package `imports` like
+ * `#tailwind.css`, bare package paths) through Node resolution.
+ */
+function resolveCssImport(spec: string, fromDir: string): string | undefined {
+  if (/^([a-z]+:|\/\/)/i.test(spec)) return
+  if (spec.startsWith('.') || isAbsolute(spec)) return resolve(fromDir, spec)
+
+  try {
+    return createRequire(resolve(fromDir, '_maizzle.js')).resolve(spec)
+  } catch {
+    return
+  }
 }
 
 /**
@@ -220,8 +259,10 @@ export async function tailwindcss(dom: ChildNode[], config: MaizzleConfig, fileP
   const fromPath = filePath ?? resolve(config.root ?? process.cwd(), 'template.vue')
   const fromDir = dirname(fromPath)
 
+  const tailwindFlags = styleTags.map(({ cssContent }) => usesTailwind(cssContent, fromDir))
+
   // Only compute source directives if at least one style tag uses Tailwind
-  const hasTailwindStyles = styleTags.some(({ cssContent }) => usesTailwind(cssContent))
+  const hasTailwindStyles = tailwindFlags.includes(true)
   const sourceDirectives = hasTailwindStyles
     ? buildSourceDirectives(dom, config, fromDir, sourceFiles)
     : ''
@@ -235,7 +276,7 @@ export async function tailwindcss(dom: ChildNode[], config: MaizzleConfig, fileP
    * `:root` holds the theme colors the flat rules reference.
    */
   const gradientCombos = hasTailwindStyles ? collectGradientCombos(dom) : []
-  const firstTailwindStyle = styleTags.findIndex(({ cssContent }) => usesTailwind(cssContent))
+  const firstTailwindStyle = tailwindFlags.indexOf(true)
 
   for (let i = 0; i < styleTags.length; i++) {
     const { node, cssContent, position } = styleTags[i]
@@ -245,8 +286,7 @@ export async function tailwindcss(dom: ChildNode[], config: MaizzleConfig, fileP
      * plain CSS doesn't need them and @tailwindcss/postcss would
      * leave the directives unconsumed in the output.
      */
-    const usesTw = usesTailwind(cssContent)
-    const fullCss = usesTw
+    const fullCss = tailwindFlags[i]
       ? `${scoped ? rewriteImportsSourceNone(cssContent) : cssContent}\n${sourceDirectives}`
       : cssContent
 

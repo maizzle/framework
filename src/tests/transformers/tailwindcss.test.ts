@@ -383,6 +383,49 @@ describe('tailwindcss', () => {
     })
   })
 
+  describe('Tailwind imported through a user stylesheet', () => {
+    let dir: string
+
+    /**
+     * The temp dir lives inside the repo so `tailwindcss` resolves
+     * from the nested stylesheet. Nested imports pin source(none),
+     * so DOM classes only compile if @source inline was added.
+     */
+    beforeEach(() => {
+      dir = mkdtempSync(path.join(__dirname, 'tmp-tw-imports-'))
+      writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ imports: { '#tailwind.css': './tailwind.css' } }))
+      writeFileSync(path.join(dir, 'tailwind.css'), '@import "tailwindcss" source(none);')
+      writeFileSync(path.join(dir, 'main.css'), '@import "./tailwind.css";')
+      writeFileSync(path.join(dir, 'plain.css'), '.brand { color: #123456 }')
+    })
+
+    afterEach(() => {
+      rmSync(dir, { recursive: true, force: true })
+    })
+
+    it('follows a package imports alias', async () => {
+      const html = '<style>@import "#tailwind.css";</style><div class="underline">Test</div>'
+      const result = await run(html, path.join(dir, 'test.html'), { postcss: { removeAtRules: [] } })
+
+      expect(result).toContain('.underline')
+    })
+
+    it('follows a relative import chain', async () => {
+      const html = '<style>@import "./main.css";</style><div class="underline">Test</div>'
+      const result = await run(html, path.join(dir, 'test.html'), { postcss: { removeAtRules: [] } })
+
+      expect(result).toContain('.underline')
+    })
+
+    it('does not add source directives for imported plain CSS', async () => {
+      const html = '<style>@import "./plain.css";</style><div class="brand underline">Test</div>'
+      const result = await run(html, path.join(dir, 'test.html'), { postcss: { removeAtRules: [] } })
+
+      expect(result).toContain('color: #123456')
+      expect(result).not.toContain('@source')
+    })
+  })
+
   describe('rewriteImportsSourceNone', () => {
     it('appends source(none) to a tailwindcss import', () => {
       expect(rewriteImportsSourceNone('@import "tailwindcss";'))

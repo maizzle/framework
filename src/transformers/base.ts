@@ -52,10 +52,10 @@ const sourceAttributes = ['src', 'href', 'srcset', 'poster', 'background', 'data
 const vmlImageTags = ['v:image', 'v:fill', 'v:imagedata']
 
 /**
- * Double-quoted attributes in a serialized tag. Single-quoted values are
- * matched too, without a name, so that nothing in them is rewritten.
+ * Quoted attributes in a serialized tag. Values are matched whole, with
+ * their names, so that nothing inside of them is ever rewritten.
  */
-const attributeRegex = /'[^']*'|(?<![^\s"'<>/=])([^\s"'<>/=]+)="([^"]*)"/g
+const attributeRegex = /(?<![^\s"'<>/=])([^\s"'<>/=]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)')/g
 
 /**
  * Elements with this attribute keep their URLs as authored. It is
@@ -72,8 +72,11 @@ function isSkippedUrl(value: string): boolean {
  * Find where a serialized tag ends, or -1 if it never does. Any `>` that
  * is inside a quoted value or an ERB tag does not end it. As in HTML,
  * a quote only opens a value when it comes right after the `=`.
+ *
+ * An ERB tag that is never closed is text. The position of the last `%>`
+ * is passed in, so that they're not searched for over and over again.
  */
-function findTagEnd(html: string, position: number): number {
+function findTagEnd(html: string, position: number, lastErbEnd: number): number {
   const tokens = /<%|>|=\s*["']|["']/g
   tokens.lastIndex = position
 
@@ -84,9 +87,9 @@ function findTagEnd(html: string, position: number): number {
     const token = match[0]
 
     if (token === '<%') {
-      const end = html.indexOf('%>', tokens.lastIndex)
-      if (end === -1) return -1
-      tokens.lastIndex = end + 2
+      if (tokens.lastIndex <= lastErbEnd) {
+        tokens.lastIndex = html.indexOf('%>', tokens.lastIndex) + 2
+      }
     } else if (quote) {
       if (token.endsWith(quote)) quote = ''
     } else if (token === '>') {
@@ -106,12 +109,13 @@ function findTagEnd(html: string, position: number): number {
  */
 function replaceOpeningTags(html: string, replacer: (tag: string, tagName: string) => string): string {
   const tagStart = /<([a-z][^\s"'<>/]*)/gi
+  const lastErbEnd = html.lastIndexOf('%>')
   let result = ''
   let position = 0
   let match: RegExpExecArray | null
 
   while ((match = tagStart.exec(html))) {
-    const end = findTagEnd(html, tagStart.lastIndex)
+    const end = findTagEnd(html, tagStart.lastIndex, lastErbEnd)
     if (end === -1) break
 
     result += html.slice(position, match.index) + replacer(html.slice(match.index, end), match[1]!.toLowerCase())
@@ -340,7 +344,7 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
         if (!attrConfig) continue
 
         // VML that already has the base URL is left alone, same as in comments
-        if (vmlImageTags.includes(el.name) && isUnderBase(value, attrConfig === true ? baseUrl : attrConfig)) continue
+        if (attr !== 'srcset' && vmlImageTags.includes(el.name) && isUnderBase(value, attrConfig === true ? baseUrl : attrConfig)) continue
 
         if (attr === 'srcset' && (attrConfig === true || typeof attrConfig === 'string')) {
           const newSrcset = processSrcset(value, typeof attrConfig === 'string' ? attrConfig : baseUrl)
@@ -414,24 +418,28 @@ function rewriteComment(comment: Comment, options: BaseUrlOptions): void {
     if (!isMso && !vmlImageTags.includes(tagName)) return tag
     if (stripIgnoreAttribute(tag) !== tag) return tag
 
-    return tag.replace(attributeRegex, (match, attr, value) => {
-      if (!attr) return match
-
+    return tag.replace(attributeRegex, (match, attr, equals, doubleQuoted, singleQuoted) => {
       const name = attr.toLowerCase()
       if (!isMso && name !== 'src') return match
 
+      const value: string = doubleQuoted ?? singleQuoted
+      const quote = match.slice(-1)
+      const replaceValue = (newValue: string) => attr + equals + quote + newValue + quote
+
       if (name === 'style') {
         return options.inlineCss && value.includes('url(')
-          ? `${attr}="${processInlineStyle(value, options.url!)}"`
+          ? replaceValue(processInlineStyle(value, options.url!))
           : match
       }
 
-      const url = getMsoAttributeUrl(tagName, name, options)
+      const url = getMsoAttributeUrl(tagName, name, options) ?? options.attributes?.[name]
       if (!url) return match
 
-      if (name === 'srcset') return `${attr}="${processSrcset(value, url)}"`
+      if (name === 'srcset') {
+        return replaceValue(processSrcset(value, url, candidate => isUnderBase(candidate, url)))
+      }
 
-      return isSkippedUrl(value) || isUnderBase(value, url) ? match : `${attr}="${url}${value}"`
+      return isSkippedUrl(value) || isUnderBase(value, url) ? match : replaceValue(url + value)
     })
   })
 }

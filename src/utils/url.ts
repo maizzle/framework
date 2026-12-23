@@ -53,8 +53,10 @@ const absoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/|[#?])/i
  * Prepend a base URL to the relative URLs in a srcset. A URL runs until
  * whitespace, as in the HTML spec, so it can have commas inside it. If
  * it ends with a comma, then the candidate has no descriptors.
+ *
+ * Use `isSkipped` to also leave some of the relative URLs as authored.
  */
-export function processSrcset(srcset: string, baseUrl: string): string {
+export function processSrcset(srcset: string, baseUrl: string, isSkipped?: (url: string) => boolean): string {
   let position = 0
   let result = ''
 
@@ -71,7 +73,7 @@ export function processSrcset(srcset: string, baseUrl: string): string {
     const url = take(srcsetUrl)
     if (!url) break
 
-    result += isTemplateExpression(url) || absoluteUrl.test(url) ? url : baseUrl + url
+    result += isTemplateExpression(url) || absoluteUrl.test(url) || isSkipped?.(url) ? url : baseUrl + url
     if (!url.endsWith(',')) result += take(srcsetDescriptors)
   }
 

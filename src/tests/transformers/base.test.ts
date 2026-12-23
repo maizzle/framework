@@ -519,6 +519,14 @@ describe('base URL', () => {
       })
       expect(result).toContain('data-bg="https://assets.example.com/bg.jpg"')
     })
+
+    it('applies custom attributes inside MSO comments', () => {
+      const html = '<!--[if mso]><td data-bg="a.jpg"></td><td data-bg="https://other.com/b.jpg"></td><td data-bg="c.jpg" no-base-url></td><![endif]-->'
+      const result = '<!--[if mso]><td data-bg="https://assets.example.com/a.jpg"></td><td data-bg="https://other.com/b.jpg"></td><td data-bg="c.jpg"></td><![endif]-->'
+      const options = { url: 'https://cdn.example.com/', attributes: { 'data-bg': 'https://assets.example.com/' } }
+      expect(base(html, options)).toBe(result)
+      expect(base(html, { ...options, tags: ['img'] })).toBe(result)
+    })
   })
 
   describe('VML elements', () => {
@@ -679,6 +687,40 @@ describe('base URL', () => {
     it('ignores stray quotes that are not around a value', () => {
       const html = `<!--[if mso]><p title="a"b" it's>it's</p><img src="b.png"><![endif]-->`
       expect(base(html, 'https://cdn.example.com/')).toBe(`<!--[if mso]><p title="a"b" it's>it's</p><img src="https://cdn.example.com/b.png"><![endif]-->`)
+    })
+
+    it.each([
+      ['single-quoted src', `<img src='a.png'>`, `<img src='https://cdn.example.com/a.png'>`],
+      ['single-quoted VML src', `<v:fill src='a.png' />`, `<v:fill src='https://cdn.example.com/a.png' />`],
+      ['single-quoted srcset', `<img srcset='a.png 1x, b.png 2x'>`, `<img srcset='https://cdn.example.com/a.png 1x, https://cdn.example.com/b.png 2x'>`],
+      ['single-quoted style', `<td style='background: url("a.png")'></td>`, `<td style='background: url("https://cdn.example.com/a.png")'></td>`],
+      ['spaces around =', '<img src = "a.png">', '<img src = "https://cdn.example.com/a.png">'],
+      ['an apostrophe in a value with spaces around =', `<img alt = "It's fine" src="a.png" width='600'>`, `<img alt = "It's fine" src="https://cdn.example.com/a.png" width='600'>`],
+      ['an apostrophe in an unquoted value', `<img alt=It's src="a.png" width='600'>`, `<img alt=It's src="https://cdn.example.com/a.png" width='600'>`],
+    ])('rewrites tags with %s inside MSO comments', (_, html, expected) => {
+      const url = 'https://cdn.example.com/'
+      expect(base(`<!--[if mso]>${html}<![endif]-->`, url)).toBe(`<!--[if mso]>${expected}<![endif]-->`)
+    })
+
+    it('treats an unclosed ERB tag inside MSO comments as text', () => {
+      const html = '<!--[if mso]><img alt="Save <% today" src="a.png"><img no-base-url src="b.png"><img src="c.png"><![endif]-->'
+      expect(base(html, 'https://cdn.example.com/')).toBe('<!--[if mso]><img alt="Save <% today" src="https://cdn.example.com/a.png"><img src="b.png"><img src="https://cdn.example.com/c.png"><![endif]-->')
+    })
+
+    it('leaves srcset URLs that are already under a relative base alone inside MSO comments', () => {
+      const html = '<!--[if mso]><img srcset="/images/a.png 1x, b.png 2x, /images2/c.png 3x"><![endif]-->'
+      expect(base(html, '/images/')).toBe('<!--[if mso]><img srcset="/images/a.png 1x, /images/b.png 2x, /images//images2/c.png 3x"><![endif]-->')
+    })
+
+    it('checks each URL in a VML srcset', () => {
+      const html = '<v:image srcset="https://cdn.example.com/a.png 1x, b.png 2x"></v:image>'
+      const result = base(html, { url: 'https://cdn.example.com/', tags: { 'v:image': { srcset: true } } })
+      expect(result).toBe('<v:image srcset="https://cdn.example.com/a.png 1x, https://cdn.example.com/b.png 2x"></v:image>')
+    })
+
+    it('handles many unclosed ERB tags', () => {
+      const html = `<!--[if mso]>${'<img alt="<% " src="a.png">'.repeat(50_000)}<![endif]-->`
+      expect(base(html, '/images/') === html.replaceAll('a.png', '/images/a.png')).toBe(true)
     })
 
     // Rescanning from every tag here used to take longer than the test timeout

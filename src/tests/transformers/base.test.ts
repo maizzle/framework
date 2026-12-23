@@ -727,3 +727,27 @@ describe('base URL', () => {
     })
   })
 })
+
+describe('comma-bearing srcset URL tokens', () => {
+  const cdn = 'https://cdn.example.com/'
+  const dataUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+  it.each([
+    ['leading data URL', dataUrl + ' 1x, large.jpg 2x', dataUrl + ' 1x, ' + cdn + 'large.jpg 2x'],
+    ['trailing data URL', 'small.jpg 1x, ' + dataUrl + ' 2x', cdn + 'small.jpg 1x, ' + dataUrl + ' 2x'],
+    ['relative URL', 'image,small.jpg 1x, image,large.jpg 2x', cdn + 'image,small.jpg 1x, ' + cdn + 'image,large.jpg 2x'],
+    ['absolute URL', 'https://other.example/image,small.jpg 1x, large.jpg 2x', 'https://other.example/image,small.jpg 1x, ' + cdn + 'large.jpg 2x'],
+    ['descriptor-free data URL', dataUrl + ', large.jpg 2x', dataUrl + ', ' + cdn + 'large.jpg 2x'],
+    ['ordinary candidates', 'small.jpg 1x, large.jpg 2x', cdn + 'small.jpg 1x, ' + cdn + 'large.jpg 2x'],
+  ])('rewrites each candidate without splitting a %s', (_, value, expected) => {
+    expect(base('<img srcset="' + value + '">', cdn)).toBe('<img srcset="' + expected + '">')
+  })
+
+  it.each([
+    [dataUrl + ' 1x, large.jpg 2x', dataUrl + ' 1x, ' + cdn + 'large.jpg 2x'],
+    ['small.jpg 1x, ' + dataUrl + ' 2x', cdn + 'small.jpg 1x, ' + dataUrl + ' 2x'],
+  ])('preserves URL boundaries inside MSO comments: %s', (value, expected) => {
+    expect(base('<!--[if mso]><img srcset="' + value + '"><![endif]-->', cdn))
+      .toBe('<!--[if mso]><img srcset="' + expected + '"><![endif]-->')
+  })
+})

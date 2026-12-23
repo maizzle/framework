@@ -700,3 +700,23 @@ describe('WithUrl', () => {
     })
   })
 })
+
+describe('comma-bearing srcset URL tokens', () => {
+  const cdn = 'https://cdn.example.com/'
+  const dataUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+  it.each([
+    ['leading data URL', dataUrl + ' 1x, large.jpg 2x', dataUrl + ' 1x, ' + cdn + 'large.jpg 2x'],
+    ['trailing data URL', 'small.jpg 1x, ' + dataUrl + ' 2x', cdn + 'small.jpg 1x, ' + dataUrl + ' 2x'],
+    ['relative URL', 'image,small.jpg 1x, image,large.jpg 2x', cdn + 'image,small.jpg 1x, ' + cdn + 'image,large.jpg 2x'],
+    ['absolute URL', 'https://other.example/image,small.jpg 1x, large.jpg 2x', 'https://other.example/image,small.jpg 1x, ' + cdn + 'large.jpg 2x'],
+    ['single data URL', dataUrl + ' 1x', dataUrl + ' 1x'],
+  ])('rewrites each candidate without splitting a %s', (_, value, expected) => {
+    const wrapper = mount(WithUrl, {
+      props: { base: cdn },
+      slots: { default: () => h('img', { srcset: value }) },
+    })
+
+    expect(wrapper.find('img').attributes('srcset')).toBe(expected)
+  })
+})

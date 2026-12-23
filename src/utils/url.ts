@@ -23,13 +23,34 @@ export function isAbsoluteUrl(url: string): boolean {
 }
 
 export function processSrcset(srcset: string, baseUrl: string): string {
-  return srcset.split(',').map(entry => {
-    const parts = entry.trim().split(/\s+/)
+  let position = 0
+  let result = ''
 
-    if (parts[0] && !isAbsoluteUrl(parts[0])) {
-      parts[0] = baseUrl + parts[0]
+  while (position < srcset.length) {
+    const start = position
+    while (position < srcset.length && /[\t\n\f\r ,]/.test(srcset[position]!)) position++
+    result += srcset.slice(start, position)
+
+    // A srcset URL ends at ASCII whitespace, not at an embedded comma.
+    const urlStart = position
+    while (position < srcset.length && !/[\t\n\f\r ]/.test(srcset[position]!)) position++
+    const token = srcset.slice(urlStart, position)
+    if (!token) break
+
+    const url = token.replace(/,+$/, '')
+    result += (isAbsoluteUrl(url) ? '' : baseUrl) + token
+    if (token.endsWith(',')) continue
+
+    const descriptorStart = position
+    let inParens = false
+    while (position < srcset.length) {
+      const char = srcset[position++]!
+      if (char === '(') inParens = true
+      else if (char === ')') inParens = false
+      else if (char === ',' && !inParens) break
     }
+    result += srcset.slice(descriptorStart, position)
+  }
 
-    return parts.join(' ')
-  }).join(', ')
+  return result
 }

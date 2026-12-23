@@ -114,6 +114,13 @@ describe('base URL', () => {
       expect(result === `${dataUri} 1x, https://cdn.example.com/b.jpg 2x`).toBe(true)
     })
 
+    // Backtracking on these used to take longer than the default test timeout
+    it('handles long runs of trailing commas', () => {
+      const commas = ','.repeat(6000)
+      expect(processSrcset(`a.jpg 1x${commas}`, 'https://cdn.example.com/')).toBe(`https://cdn.example.com/a.jpg 1x${commas}`)
+      expect(processSrcset(`a.jpg${commas} b.jpg`, 'https://cdn.example.com/')).toBe(`https://cdn.example.com/a.jpg${commas} https://cdn.example.com/b.jpg`)
+    })
+
     describe.each([
       ['in the document', (html: string) => html],
       ['inside MSO comments', (html: string) => `<!--[if mso]>${html}<![endif]-->`],
@@ -127,6 +134,8 @@ describe('base URL', () => {
         ['candidates without a descriptor', 'a.jpg, b.jpg 2x', 'https://cdn.example.com/a.jpg, https://cdn.example.com/b.jpg 2x'],
         ['candidates without a space between them', 'a.jpg 1x,b.jpg 2x', 'https://cdn.example.com/a.jpg 1x,https://cdn.example.com/b.jpg 2x'],
         ['trailing commas', 'a.jpg 1x, ', 'https://cdn.example.com/a.jpg 1x, '],
+        ['commas in parentheses', 'a.jpg (1,2), b.jpg 2x', 'https://cdn.example.com/a.jpg (1,2), https://cdn.example.com/b.jpg 2x'],
+        ['unclosed template tags', 'a.jpg 1x, {{ b, c.jpg 2x', 'https://cdn.example.com/a.jpg 1x, {{ b, c.jpg 2x'],
         ['a protocol-relative URL first', '//other.com/a.jpg 1x, b.jpg 2x', '//other.com/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
         ['a URL under the base first', 'https://cdn.example.com/a.jpg 1x, b.jpg 2x', 'https://cdn.example.com/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
         ['a template tag first', '{{ a }} 1x, b.jpg 2x', '{{ a }} 1x, https://cdn.example.com/b.jpg 2x'],

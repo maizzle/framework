@@ -30,27 +30,50 @@ export function isTemplateExpression(value: string): boolean {
   return /^\s*(?:\{\{|\{%|<%)/.test(value)
 }
 
-const templateTag = String.raw`\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|<%[\s\S]*?%>`
+/**
+ * The parts of a srcset candidate, each matched where the last one ended.
+ * Template tags are matched whole, because they can have whitespace and
+ * commas of their own. An unclosed tag runs to the end of the value.
+ *
+ * Plain characters are matched in runs, since matching them one by one
+ * overflows the regex engine's stack on very long data URIs.
+ */
+const templateTag = String.raw`\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$)|<%[\s\S]*?(?:%>|$)`
+const srcsetSeparator = /[\s,]*/y
+const srcsetUrl = new RegExp(String.raw`(?:[^\s{<]+|${templateTag}|[{<])+`, 'y')
+const srcsetDescriptors = new RegExp(String.raw`(?:[^,{<(]+|${templateTag}|\([^)]*\)?|[{<])*`, 'y')
 
 /**
- * Matches one srcset candidate as separator, URL and descriptors. A URL
- * runs until whitespace, as in the HTML spec, so it may have commas
- * in it but not at the end. Template tags are matched whole, as
- * they can contain whitespace and commas of their own.
- *
- * Plain characters are matched in runs, because matching them one by
- * one overflows the regex engine's stack on very long data URIs.
+ * Cheaper than `isAbsoluteUrl`, which parses the URL. That is slow for
+ * long data URIs, and for relative URLs, where the parser throws.
  */
-const srcsetCandidate = new RegExp(
-  String.raw`([\s,]*)((?:[^\s,{<]+|${templateTag}|[{<]|,(?!,*(?:\s|$)))+)((?:[^,{<]+|${templateTag}|[{<])*)`,
-  'g',
-)
+const absoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/|[#?])/i
 
+/**
+ * Prepend a base URL to the relative URLs in a srcset. A URL runs until
+ * whitespace, as in the HTML spec, so it can have commas inside it. If
+ * it ends with a comma, then the candidate has no descriptors.
+ */
 export function processSrcset(srcset: string, baseUrl: string): string {
-  return srcset.replace(srcsetCandidate, (match, separator, url, descriptors) => {
-    // `isUrl` rejects spaces, which a template tag inside the URL may contain
-    if (isTemplateExpression(url) || isAbsoluteUrl(url.split(/\s/)[0])) return match
+  let position = 0
+  let result = ''
 
-    return separator + baseUrl + url + descriptors
-  })
+  const take = (pattern: RegExp): string => {
+    pattern.lastIndex = position
+    const text = pattern.exec(srcset)?.[0] ?? ''
+    position += text.length
+    return text
+  }
+
+  while (position < srcset.length) {
+    result += take(srcsetSeparator)
+
+    const url = take(srcsetUrl)
+    if (!url) break
+
+    result += isTemplateExpression(url) || absoluteUrl.test(url) ? url : baseUrl + url
+    if (!url.endsWith(',')) result += take(srcsetDescriptors)
+  }
+
+  return result
 }

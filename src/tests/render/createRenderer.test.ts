@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render } from '../../render/index.ts'
 import { createRenderer } from '../../render/createRenderer.ts'
@@ -20,6 +20,17 @@ describe('createRenderer', () => {
   afterEach(() => {
     process.chdir(originalCwd)
     rmSync(tempDir, { recursive: true, force: true })
+  })
+
+  // Renderers running in parallel used to fail when replacing this cache at the same time
+  it('does not write a Vite dependency cache', async () => {
+    // Only packages that are installed in the current directory are cached
+    process.chdir(originalCwd)
+
+    const cacheDir = join(tempDir, '.vite')
+    const renderer = await createRenderer({ root: tempDir, vite: { cacheDir } })
+    await renderer.close()
+    expect(existsSync(join(cacheDir, 'deps'))).toBe(false)
   })
 
   it('merges definePreviewProps() under real props only when the config is flagged', async () => {

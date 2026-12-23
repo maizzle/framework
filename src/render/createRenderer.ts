@@ -431,6 +431,12 @@ export async function createRenderer(
          */
         include: [/\.[jt]sx?$/, /\.vue$/, /\.vue\?vue/, /\.md$/, /\.md\?vue/],
         dts: dts ? resolve(dtsDir, 'auto-imports.d.ts') : false,
+        /**
+         * Don't pre-bundle auto-imported packages for the browser, we only
+         * render via SSR. Vite writes them to a shared cache directory,
+         * and renderers running in parallel would fail to replace it.
+         */
+        viteOptimizeDeps: false,
       }),
       Components({
         extensions: ['vue', 'md'],

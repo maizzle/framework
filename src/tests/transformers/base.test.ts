@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { base, type BaseUrlOptions } from '../../transformers/base.ts'
+import { processSrcset } from '../../utils/url.ts'
 import type { UrlConfig } from '../../types/config.ts'
 
 function run(html: string, config: { url?: UrlConfig } = {}): string {
@@ -104,6 +105,13 @@ describe('base URL', () => {
       const html = '<img srcset="https://other.com/image.jpg 1x">'
       const result = run(html, { url: { base: 'https://cdn.example.com/' } })
       expect(result).toBe(html)
+    })
+
+    it('handles very long data URIs', () => {
+      const dataUri = `data:image/png;base64,${'A'.repeat(20_000_000)}`
+      const result = processSrcset(`${dataUri} 1x, b.jpg 2x`, 'https://cdn.example.com/')
+      // Compare outside of `expect`, so that a failure doesn't print 20 MB
+      expect(result === `${dataUri} 1x, https://cdn.example.com/b.jpg 2x`).toBe(true)
     })
 
     describe.each([

@@ -37,9 +37,12 @@ const templateTag = String.raw`\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|<%[\s\S]*?%>`
  * runs until whitespace, as in the HTML spec, so it may have commas
  * in it but not at the end. Template tags are matched whole, as
  * they can contain whitespace and commas of their own.
+ *
+ * Plain characters are matched in runs, because matching them one by
+ * one overflows the regex engine's stack on very long data URIs.
  */
 const srcsetCandidate = new RegExp(
-  String.raw`([\s,]*)((?:${templateTag}|[^\s,]|,(?!,*(?:\s|$)))+)((?:${templateTag}|[^,])*)`,
+  String.raw`([\s,]*)((?:[^\s,{<]+|${templateTag}|[{<]|,(?!,*(?:\s|$)))+)((?:[^,{<]+|${templateTag}|[{<])*)`,
   'g',
 )
 

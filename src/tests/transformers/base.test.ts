@@ -702,6 +702,37 @@ describe('base URL', () => {
       expect(base(`<!--[if mso]>${html}<![endif]-->`, url)).toBe(`<!--[if mso]>${expected}<![endif]-->`)
     })
 
+    it.each([
+      ['src', `<img src='a.png'>`, `<img src="https://cdn.example.com/it's/a.png">`],
+      ['srcset', `<img srcset='a.png 1x'>`, `<img srcset="https://cdn.example.com/it's/a.png 1x">`],
+      ['style', `<td style='background: url("a.png")'></td>`, `<td style="background: url(&quot;https://cdn.example.com/it's/a.png&quot;)"></td>`],
+      ['double-quoted src', '<img src="a.png">', `<img src="https://cdn.example.com/it's/a.png">`],
+    ])('keeps %s valid inside MSO comments when the base URL has an apostrophe', (_, html, expected) => {
+      expect(base(`<!--[if mso]>${html}<![endif]-->`, `https://cdn.example.com/it's/`)).toBe(`<!--[if mso]>${expected}<![endif]-->`)
+    })
+
+    it('leaves single-quoted attributes in ERB strings inside MSO comments alone', () => {
+      const url = 'https://cdn.example.com/'
+      const dynamic = `<!--[if mso]><img <%= x ? "src='" + url + "'" : "" %> alt=""><![endif]-->`
+      const literal = `<!--[if mso]><img <%= x ? "src='a.png'" : "" %> alt=""><![endif]-->`
+      expect(base(dynamic, url)).toBe(dynamic)
+      expect(base(literal, url)).toBe(literal)
+    })
+
+    it('still rewrites double-quoted attributes in ERB strings inside MSO comments', () => {
+      const html = `<!--[if mso]><img <%= x ? 'src="a.png"' : '' %> alt=""><![endif]-->`
+      expect(base(html, 'https://cdn.example.com/')).toBe(`<!--[if mso]><img <%= x ? 'src="https://cdn.example.com/a.png"' : '' %> alt=""><![endif]-->`)
+    })
+
+    it('handles names that all objects inherit', () => {
+      const url = 'https://cdn.example.com/'
+      const vml = '<v:image constructor="x" src="a.png"></v:image>'
+      const mso = '<!--[if mso]><td constructor="x"></td><constructor name="x"></constructor><![endif]-->'
+      expect(base(vml, url)).toBe('<v:image constructor="x" src="https://cdn.example.com/a.png"></v:image>')
+      expect(base(mso, { url, attributes: { 'data-bg': url } })).toBe(mso)
+      expect(base(mso, { url, tags: { td: { background: true } } })).toBe(mso)
+    })
+
     it('treats an unclosed ERB tag inside MSO comments as text', () => {
       const html = '<!--[if mso]><img alt="Save <% today" src="a.png"><img no-base-url src="b.png"><img src="c.png"><![endif]-->'
       expect(base(html, 'https://cdn.example.com/')).toBe('<!--[if mso]><img alt="Save <% today" src="https://cdn.example.com/a.png"><img src="b.png"><img src="https://cdn.example.com/c.png"><![endif]-->')

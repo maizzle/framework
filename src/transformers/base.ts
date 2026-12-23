@@ -214,6 +214,14 @@ function resolveOptions(input: string | BaseUrlOptions | undefined | null | fals
   return undefined
 }
 
+/**
+ * Look up a tag or attribute name in an object. Names come from markup, so
+ * they can match something all objects inherit, such as `constructor`.
+ */
+function getOwn<T>(object: Record<string, T> | undefined, name: string): T | undefined {
+  return object && Object.hasOwn(object, name) ? object[name] : undefined
+}
+
 function getTagConfig(
   tagName: string,
   options: BaseUrlOptions
@@ -247,7 +255,7 @@ function getTagConfig(
  * doesn't have to be listed in `tags`, but can be configured there.
  */
 function getMsoAttributeUrl(tagName: string, attr: string, { url, tags }: BaseUrlOptions): string | undefined {
-  const attrConfig = Array.isArray(tags) ? undefined : tags?.[tagName]?.[attr]
+  const attrConfig = Array.isArray(tags) ? undefined : getOwn(getOwn(tags, tagName), attr)
 
   if (attrConfig !== undefined) {
     return attrConfig === true ? url : attrConfig || undefined
@@ -340,7 +348,7 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
       for (const [attr, value] of Object.entries(el.attribs)) {
         if (!value || attr === 'style' || (attr !== 'srcset' && isTemplateExpression(value))) continue
 
-        const attrConfig = tagConfig?.[attr]
+        const attrConfig = getOwn(tagConfig, attr)
         if (!attrConfig) continue
 
         // VML that already has the base URL is left alone, same as in comments
@@ -418,13 +426,21 @@ function rewriteComment(comment: Comment, options: BaseUrlOptions): void {
     if (!isMso && !vmlImageTags.includes(tagName)) return tag
     if (stripIgnoreAttribute(tag) !== tag) return tag
 
-    return tag.replace(attributeRegex, (match, attr, equals, doubleQuoted, singleQuoted) => {
+    return tag.replace(attributeRegex, (match, attr, equals, doubleQuoted, singleQuoted, offset) => {
       const name = attr.toLowerCase()
       if (!isMso && name !== 'src') return match
 
+      // Not an attribute but a string in template code, like `<%= "src='" + url + "'" %>`
+      if (singleQuoted !== undefined && /["']/.test(tag[offset - 1]!)) return match
+
       const value: string = doubleQuoted ?? singleQuoted
-      const quote = match.slice(-1)
-      const replaceValue = (newValue: string) => attr + equals + quote + newValue + quote
+      const replaceValue = (newValue: string) => {
+        if (singleQuoted === undefined) return `${attr}${equals}"${newValue}"`
+        if (!newValue.includes(`'`)) return `${attr}${equals}'${newValue}'`
+
+        // The base URL has an apostrophe, which would end a single-quoted value
+        return `${attr}${equals}"${newValue.replaceAll('"', '&quot;')}"`
+      }
 
       if (name === 'style') {
         return options.inlineCss && value.includes('url(')
@@ -432,7 +448,7 @@ function rewriteComment(comment: Comment, options: BaseUrlOptions): void {
           : match
       }
 
-      const url = getMsoAttributeUrl(tagName, name, options) ?? options.attributes?.[name]
+      const url = getMsoAttributeUrl(tagName, name, options) ?? getOwn(options.attributes, name)
       if (!url) return match
 
       if (name === 'srcset') {

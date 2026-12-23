@@ -40,25 +40,76 @@ export interface BaseUrlOptions {
   inlineCss?: boolean
 }
 
-const sourceAttributeRegex = /\b(src|href|srcset|poster|background|data)="([^"]+)"/gi
+const sourceAttributes = ['src', 'href', 'srcset', 'poster', 'background', 'data']
 
 /**
- * Opening tags in serialized HTML. Quoted values and ERB tags are matched
- * whole, because any `<` or `>` in them is not a part of the markup.
+ * Double-quoted attributes in a serialized tag. Single-quoted values are
+ * matched too, without a name, so that nothing in them is rewritten.
  */
-const tagAttributes = String.raw`(?:"[^"]*"|'[^']*'|<%(?:(?!%>)[\s\S])*%>|<(?!%)|[^"'<>])*`
-const openingTagRegex = new RegExp(String.raw`<([a-z][^\s"'<>/]*)${tagAttributes}>`, 'gi')
-const vmlTagRegex = new RegExp(String.raw`<(v:image|v:fill)(?=[\s/>])${tagAttributes}>`, 'gi')
+const attributeRegex = /'[^']*'|(?<![^\s"'<>/=])([^\s"'<>/=]+)="([^"]*)"/g
 
 /**
  * Elements with this attribute keep their URLs as authored. It is
  * removed from the output, even when no base URL is configured.
  */
 const ignoreAttribute = 'no-base-url'
-const ignoreAttributeRegex = /"[^"]*"|'[^']*'|\s+no-base-url(?:=(?:"[^"]*"|'[^']*'|[^\s/>]*))?(?=[\s/>]|$)/gi
+const ignoreAttributeRegex = /"[^"]*"|'[^']*'|(?<!\s)\s+no-base-url(?:=(?:"[^"]*"|'[^']*'|[^\s/>]*))?(?=[\s/>]|$)/gi
 
 function isSkippedUrl(value: string): boolean {
   return isAbsoluteUrl(value) || isTemplateExpression(value)
+}
+
+/**
+ * Find where a serialized tag ends, or -1 if it never does. Any `>` that
+ * is inside a quoted value or an ERB tag does not end it. As in HTML,
+ * a quote only opens a value when it comes right after the `=`.
+ */
+function findTagEnd(html: string, position: number): number {
+  const tokens = /<%|>|=\s*["']|["']/g
+  tokens.lastIndex = position
+
+  let quote = ''
+  let match: RegExpExecArray | null
+
+  while ((match = tokens.exec(html))) {
+    const token = match[0]
+
+    if (token === '<%') {
+      const end = html.indexOf('%>', tokens.lastIndex)
+      if (end === -1) return -1
+      tokens.lastIndex = end + 2
+    } else if (quote) {
+      if (token.endsWith(quote)) quote = ''
+    } else if (token === '>') {
+      return tokens.lastIndex
+    } else if (token.length > 1) {
+      quote = token.slice(-1)
+    }
+  }
+
+  return -1
+}
+
+/**
+ * Replace the opening tags in serialized HTML, in a single forward pass.
+ * It stops at a tag that never ends, since there is no way to know
+ * what comes after it, and trying again from there is slow.
+ */
+function replaceOpeningTags(html: string, replacer: (tag: string, tagName: string) => string): string {
+  const tagStart = /<([a-z][^\s"'<>/]*)/gi
+  let result = ''
+  let position = 0
+  let match: RegExpExecArray | null
+
+  while ((match = tagStart.exec(html))) {
+    const end = findTagEnd(html, tagStart.lastIndex)
+    if (end === -1) break
+
+    result += html.slice(position, match.index) + replacer(html.slice(match.index, end), match[1]!.toLowerCase())
+    position = tagStart.lastIndex = end
+  }
+
+  return result + html.slice(position)
 }
 
 /**
@@ -173,17 +224,16 @@ function getTagConfig(
 }
 
 /**
- * The base URL for an attribute in serialized HTML, or undefined when the
- * `tags` option excludes it. Without that option, every tag is allowed,
- * as MSO markup uses attributes that are not in the default tags.
+ * The base URL for an attribute in an MSO comment, or undefined if it must
+ * not be rewritten. Without the `tags` option every tag is allowed, as
+ * MSO markup uses attributes that are not in the default tags.
  */
-function getAttributeUrl(tagName: string, attr: string, { url, tags }: BaseUrlOptions): string | undefined {
-  if (tags === undefined) return url
+function getMsoAttributeUrl(tagName: string, attr: string, { url, tags }: BaseUrlOptions): string | undefined {
+  if (tags === undefined || Array.isArray(tags)) {
+    return sourceAttributes.includes(attr) && (!tags || tags.includes(tagName)) ? url : undefined
+  }
 
-  const name = tagName.toLowerCase()
-  if (Array.isArray(tags)) return tags.includes(name) ? url : undefined
-
-  const attrConfig = tags[name]?.[attr.toLowerCase()]
+  const attrConfig = tags[tagName]?.[attr]
   return attrConfig === true ? url : attrConfig || undefined
 }
 
@@ -227,6 +277,11 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
   const { url: baseUrl, styleTag = true, inlineCss = true, attributes = {} } = resolved
 
   walk(dom, (node) => {
+    if (node.type === 'comment') {
+      rewriteMsoComment(node as Comment, resolved)
+      return
+    }
+
     const el = node as Element
     if (!el.name || ignoreAttribute in el.attribs) return
 
@@ -286,18 +341,6 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
     }
   })
 
-  /**
-   * VML and MSO comment rewrites require operating on serialized HTML
-   * (HTML comments are not represented as traversable DOM nodes).
-   */
-  const serialized = serialize(dom)
-  const rewritten = rewriteMsoComments(rewriteVMLs(serialized, resolved), resolved)
-
-  // Only re-parse if the regex passes actually changed anything
-  if (rewritten !== serialized) {
-    return removeIgnoreAttribute(parse(rewritten))
-  }
-
   return removeIgnoreAttribute(dom)
 }
 
@@ -310,7 +353,7 @@ function removeIgnoreAttribute(dom: ChildNode[]): ChildNode[] {
     if (node.type === 'comment') {
       const comment = node as Comment
       if (comment.data.includes(ignoreAttribute)) {
-        comment.data = comment.data.replace(openingTagRegex, stripIgnoreAttribute)
+        comment.data = replaceOpeningTags(comment.data, stripIgnoreAttribute)
       }
       return
     }
@@ -325,53 +368,42 @@ function removeIgnoreAttribute(dom: ChildNode[]): ChildNode[] {
 }
 
 /**
- * True when `value` already sits under `url` — used to skip re-prefixing an
- * already-based URL (e.g. after `rewriteVMLs` runs before `rewriteMsoComments`)
- * without matching a mere string prefix: base `/images` must NOT swallow
- * `/images2/…`, so we require a path boundary (exact match or a following `/`).
+ * True when `value` already sits under `url`, so an authored `/images/a.png`
+ * is not prefixed with a base of `/images`. That must not include paths
+ * like `/images2/…`, so the match has to end at a path boundary.
  */
 function isUnderBase(value: string, url: string): boolean {
   return value === url || value.startsWith(url.endsWith('/') ? url : `${url}/`)
 }
 
-function rewriteVMLs(html: string, options: BaseUrlOptions): string {
-  return html.replace(vmlTagRegex, (tag, tagName) => {
-    const url = getAttributeUrl(tagName, 'src', options)
-    if (!url || stripIgnoreAttribute(tag) !== tag) return tag
+/**
+ * Rewrite the markup in an MSO conditional comment, VML included. This is
+ * the only place that needs string matching. Content of comments like
+ * `<!--[if !mso]><!-->` is already in the DOM as regular elements.
+ */
+function rewriteMsoComment(comment: Comment, options: BaseUrlOptions): void {
+  if (!/^\[if [^\]]+\]>/.test(comment.data)) return
 
-    return tag.replace(/(\ssrc=")([^"\s]+)(?=")/i, (match, prefix, src) => {
-      return isSkippedUrl(src) || isUnderBase(src, url) ? match : prefix + url + src
-    })
-  })
-}
-
-function rewriteMsoComments(html: string, options: BaseUrlOptions): string {
-  return html.replace(/<!--\[if [^\]]+\]>[\s\S]*?<!\[endif\]-->/g, msoBlock => msoBlock.replace(openingTagRegex, (tag, tagName) => {
+  comment.data = replaceOpeningTags(comment.data, (tag, tagName) => {
     if (stripIgnoreAttribute(tag) !== tag) return tag
 
-    const result = tag.replace(sourceAttributeRegex, (match, attr, value) => {
-      const url = getAttributeUrl(tagName, attr, options)
-      if (!url) return match
+    return tag.replace(attributeRegex, (match, attr, value) => {
+      if (!attr) return match
 
-      if (attr.toLowerCase() === 'srcset') {
-        return `${attr}="${processSrcset(value, url)}"`
+      const name = attr.toLowerCase()
+
+      if (name === 'style') {
+        return options.inlineCss && value.includes('url(')
+          ? `${attr}="${processInlineStyle(value, options.url!)}"`
+          : match
       }
 
-      /**
-       * `isUnderBase` guards against a relative base being prepended twice:
-       * `rewriteVMLs` runs first and prefixes `v:image`/`v:fill` `src`; this
-       * generic pass would otherwise re-prefix the same attribute
-       * (`/images//images/…`) since a relative base never trips
-       * `isAbsoluteUrl`. Absolute bases self-guard via `isAbsoluteUrl`.
-       */
-      if (isSkippedUrl(value) || isUnderBase(value, url)) return match
+      const url = getMsoAttributeUrl(tagName, name, options)
+      if (!url) return match
 
-      return `${attr}="${url}${value}"`
-    })
+      if (name === 'srcset') return `${attr}="${processSrcset(value, url)}"`
 
-    // Use PostCSS for style attribute url() rewriting inside MSO comments
-    return result.replace(/style="([^"]+)"/gi, (match, style) => {
-      return style.includes('url(') ? `style="${processInlineStyle(style, options.url!)}"` : match
+      return isSkippedUrl(value) || isUnderBase(value, url) ? match : `${attr}="${url}${value}"`
     })
-  }))
+  })
 }

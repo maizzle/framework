@@ -100,6 +100,21 @@ describe('WithUrl', () => {
         'https://cdn.example.com/small.jpg 320w, https://cdn.example.com/large.jpg 1024w'
       )
     })
+
+    it.each([
+      ['data URIs', 'data:image/png;base64,iVBORw0KGgo= 1x, b.jpg 2x', 'data:image/png;base64,iVBORw0KGgo= 1x, https://cdn.example.com/b.jpg 2x'],
+      ['commas in URLs', 'https://other.com/w_400,h_300/a.jpg 1x', 'https://other.com/w_400,h_300/a.jpg 1x'],
+      ['a protocol-relative URL first', '//other.com/a.jpg 1x, b.jpg 2x', '//other.com/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
+      ['a template tag first', '{{ a }} 1x, b.jpg 2x', '{{ a }} 1x, https://cdn.example.com/b.jpg 2x'],
+      ['commas in template tags', 'a.jpg 1x, {{ b | f: 1, 2 }} 2x', 'https://cdn.example.com/a.jpg 1x, {{ b | f: 1, 2 }} 2x'],
+    ])('handles %s', (_, srcset, expected) => {
+      const wrapper = mount(WithUrl, {
+        props: { base: 'https://cdn.example.com' },
+        slots: { default: () => h('img', { srcset }) },
+      })
+
+      expect(wrapper.find('img').attributes('srcset')).toBe(expected)
+    })
   })
 
   describe('base — other elements', () => {

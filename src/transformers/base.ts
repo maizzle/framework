@@ -2,7 +2,7 @@ import postcss from 'postcss'
 import safeParser from 'postcss-safe-parser'
 import valueParser from 'postcss-value-parser'
 import { walk, serialize, parse } from '../utils/ast/index.ts'
-import { isAbsoluteUrl, defaultTags, processSrcset } from '../utils/url.ts'
+import { isAbsoluteUrl, isTemplateExpression, defaultTags, processSrcset } from '../utils/url.ts'
 import type { ChildNode, Comment, Element } from 'domhandler'
 
 /**
@@ -49,14 +49,6 @@ const sourceAttributes = ['src', 'href', 'srcset', 'poster', 'background', 'data
 const ignoreAttribute = 'no-base-url'
 const ignoreAttributeRegex = /\sno-base-url(?=[\s=/>]|$)/i
 const ignoreAttributeStripRegex = /\s+no-base-url(?:=(?:"[^"]*"|'[^']*'|[^\s/>]*))?(?=[\s/>]|$)/gi
-
-/**
- * Values that start with a template language tag (Twig, Liquid, Blade,
- * ERB etc.) are resolved later by that language, so leave them alone.
- */
-function isTemplateExpression(value: string): boolean {
-  return /^\s*(?:\{\{|\{%|<%)/.test(value)
-}
 
 function isSkippedUrl(value: string): boolean {
   return isAbsoluteUrl(value) || isTemplateExpression(value)
@@ -246,7 +238,7 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
 
     if (tagConfig || resolved.tags === undefined) {
       for (const [attr, value] of Object.entries(el.attribs)) {
-        if (!value || attr === 'style' || isTemplateExpression(value)) continue
+        if (!value || attr === 'style' || (attr !== 'srcset' && isTemplateExpression(value))) continue
 
         const attrConfig = tagConfig?.[attr]
         if (!attrConfig) continue
@@ -343,6 +335,10 @@ function rewriteMsoComments(html: string, url: string): string {
       result = result.replace(attrRegex, (match, value, offset, input) => {
         if (ignoreAttributeRegex.test(tagAround(input, offset))) return match
 
+        if (attr === 'srcset') {
+          return `srcset="${processSrcset(value, url)}"`
+        }
+
         /**
          * `isUnderBase` guards against a relative base being prepended twice:
          * `rewriteVMLs` runs first and prefixes `v:image`/`v:fill` `src`; this
@@ -351,10 +347,6 @@ function rewriteMsoComments(html: string, url: string): string {
          * `isAbsoluteUrl`. Absolute bases self-guard via `isAbsoluteUrl`.
          */
         if (isSkippedUrl(value) || isUnderBase(value, url)) return match
-
-        if (attr === 'srcset') {
-          return `srcset="${processSrcset(value, url)}"`
-        }
 
         return `${attr}="${url}${value}"`
       })

@@ -2,6 +2,7 @@
 import { defineComponent, h, Fragment } from 'vue'
 import queryString from 'query-string'
 import isUrl from 'is-url-superb'
+import { processSrcset } from '../utils/url'
 
 const defaultTags: Record<string, string[]> = {
   a: ['href'],
@@ -33,18 +34,6 @@ function isTemplateExpression(url: string): boolean {
   return /^\s*(?:\{\{|\{%|<%)/.test(url)
 }
 
-function processSrcset(srcset: string, baseUrl: string): string {
-  return srcset.split(',').map(entry => {
-    const parts = entry.trim().split(/\s+/)
-
-    if (parts[0] && !isAbsoluteUrl(parts[0])) {
-      parts[0] = baseUrl + parts[0]
-    }
-
-    return parts.join(' ')
-  }).join(', ')
-}
-
 // ─── Base URL helpers ────────────────────────────────────────────────────────
 
 /**
@@ -69,7 +58,8 @@ function applyBaseUrl(attrs: string[], props: Record<string, any> | null, baseUr
   for (const attr of attrs) {
     const value = props[attr]
 
-    if (typeof value !== 'string' || isAbsoluteUrl(value) || isTemplateExpression(value)) continue
+    if (typeof value !== 'string') continue
+    if (attr !== 'srcset' && (isAbsoluteUrl(value) || isTemplateExpression(value))) continue
 
     if (!newProps) newProps = { ...props }
 

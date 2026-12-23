@@ -19,6 +19,9 @@ export interface BaseUrlOptions {
    * - Object — explicit per-tag attribute map. Each attribute value is
    *   `true` (use the base url) or a string (use that string as the url
    *   for this attribute only).
+   *
+   * VML is always rewritten, since Outlook images depend on it. Use the
+   * object format to give it a different url, or `no-base-url` to skip.
    */
   tags?: string[] | Record<string, Record<string, string | boolean>>
   /**
@@ -41,6 +44,12 @@ export interface BaseUrlOptions {
 }
 
 const sourceAttributes = ['src', 'href', 'srcset', 'poster', 'background', 'data']
+
+/**
+ * VML elements that load an image from `src`. Outlook needs these, so
+ * they are rewritten even if the `tags` option doesn't list them.
+ */
+const vmlImageTags = ['v:image', 'v:fill', 'v:imagedata']
 
 /**
  * Double-quoted attributes in a serialized tag. Single-quoted values are
@@ -207,6 +216,10 @@ function getTagConfig(
 ): Record<string, string | boolean> | undefined {
   const { tags } = options
 
+  if (vmlImageTags.includes(tagName)) {
+    return { src: true, ...(Array.isArray(tags) ? undefined : tags?.[tagName]) }
+  }
+
   if (tags === undefined) {
     return defaultTagConfig[tagName]
   }
@@ -226,15 +239,21 @@ function getTagConfig(
 /**
  * The base URL for an attribute in an MSO comment, or undefined if it must
  * not be rewritten. Without the `tags` option every tag is allowed, as
- * MSO markup uses attributes that are not in the default tags.
+ * MSO markup uses attributes that are not in the default tags. VML
+ * doesn't have to be listed in `tags`, but can be configured there.
  */
 function getMsoAttributeUrl(tagName: string, attr: string, { url, tags }: BaseUrlOptions): string | undefined {
-  if (tags === undefined || Array.isArray(tags)) {
-    return sourceAttributes.includes(attr) && (!tags || tags.includes(tagName)) ? url : undefined
+  const attrConfig = Array.isArray(tags) ? undefined : tags?.[tagName]?.[attr]
+
+  if (attrConfig !== undefined) {
+    return attrConfig === true ? url : attrConfig || undefined
   }
 
-  const attrConfig = tags[tagName]?.[attr]
-  return attrConfig === true ? url : attrConfig || undefined
+  const isAllowed = tags === undefined
+    || tagName.startsWith('v:')
+    || (Array.isArray(tags) && tags.includes(tagName))
+
+  return isAllowed && sourceAttributes.includes(attr) ? url : undefined
 }
 
 /**
@@ -278,7 +297,7 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
 
   walk(dom, (node) => {
     if (node.type === 'comment') {
-      rewriteMsoComment(node as Comment, resolved)
+      rewriteComment(node as Comment, resolved)
       return
     }
 
@@ -319,6 +338,9 @@ export function baseDom(dom: ChildNode[], options: string | BaseUrlOptions | und
 
         const attrConfig = tagConfig?.[attr]
         if (!attrConfig) continue
+
+        // VML that already has the base URL is left alone, same as in comments
+        if (vmlImageTags.includes(el.name) && isUnderBase(value, attrConfig === true ? baseUrl : attrConfig)) continue
 
         if (attr === 'srcset' && (attrConfig === true || typeof attrConfig === 'string')) {
           const newSrcset = processSrcset(value, typeof attrConfig === 'string' ? attrConfig : baseUrl)
@@ -380,17 +402,23 @@ function isUnderBase(value: string, url: string): boolean {
  * Rewrite the markup in an MSO conditional comment, VML included. This is
  * the only place that needs string matching. Content of comments like
  * `<!--[if !mso]><!-->` is already in the DOM as regular elements.
+ *
+ * In any other comment, only the `src` of VML images is rewritten. This
+ * includes conditionals written loosely, such as `<!-- [if mso]>`.
  */
-function rewriteMsoComment(comment: Comment, options: BaseUrlOptions): void {
-  if (!/^\[if [^\]]+\]>/.test(comment.data)) return
+function rewriteComment(comment: Comment, options: BaseUrlOptions): void {
+  const isMso = /^\[if [^\]]+\]>/.test(comment.data)
+  if (!isMso && !/<v:(?:image|fill)/i.test(comment.data)) return
 
   comment.data = replaceOpeningTags(comment.data, (tag, tagName) => {
+    if (!isMso && !vmlImageTags.includes(tagName)) return tag
     if (stripIgnoreAttribute(tag) !== tag) return tag
 
     return tag.replace(attributeRegex, (match, attr, value) => {
       if (!attr) return match
 
       const name = attr.toLowerCase()
+      if (!isMso && name !== 'src') return match
 
       if (name === 'style') {
         return options.inlineCss && value.includes('url(')

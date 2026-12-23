@@ -37,7 +37,9 @@ export function processSrcset(srcset: string, baseUrl: string): string {
     const token = srcset.slice(urlStart, position)
     if (!token) break
 
-    const url = token.replace(/,+$/, '')
+    let urlEnd = token.length
+    while (urlEnd > 0 && token[urlEnd - 1] === ',') urlEnd--
+    const url = token.slice(0, urlEnd)
     result += (isAbsoluteUrl(url) ? '' : baseUrl) + token
     if (token.endsWith(',')) continue
 

@@ -22,14 +22,32 @@ export function isAbsoluteUrl(url: string): boolean {
   return url.startsWith('//') || url.startsWith('#') || url.startsWith('?') || isUrl(url)
 }
 
+/**
+ * Values that start with a template language tag (Twig, Liquid, Blade,
+ * ERB etc.) are resolved later by that language, so leave them alone.
+ */
+export function isTemplateExpression(value: string): boolean {
+  return /^\s*(?:\{\{|\{%|<%)/.test(value)
+}
+
+const templateTag = String.raw`\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|<%[\s\S]*?%>`
+
+/**
+ * Matches one srcset candidate as separator, URL and descriptors. A URL
+ * runs until whitespace, as in the HTML spec, so it may have commas
+ * in it but not at the end. Template tags are matched whole, as
+ * they can contain whitespace and commas of their own.
+ */
+const srcsetCandidate = new RegExp(
+  String.raw`([\s,]*)((?:${templateTag}|[^\s,]|,(?!,*(?:\s|$)))+)((?:${templateTag}|[^,])*)`,
+  'g',
+)
+
 export function processSrcset(srcset: string, baseUrl: string): string {
-  return srcset.split(',').map(entry => {
-    const parts = entry.trim().split(/\s+/)
+  return srcset.replace(srcsetCandidate, (match, separator, url, descriptors) => {
+    // `isUrl` rejects spaces, which a template tag inside the URL may contain
+    if (isTemplateExpression(url) || isAbsoluteUrl(url.split(/\s/)[0])) return match
 
-    if (parts[0] && !isAbsoluteUrl(parts[0])) {
-      parts[0] = baseUrl + parts[0]
-    }
-
-    return parts.join(' ')
-  }).join(', ')
+    return separator + baseUrl + url + descriptors
+  })
 }

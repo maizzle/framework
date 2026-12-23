@@ -105,6 +105,32 @@ describe('base URL', () => {
       const result = run(html, { url: { base: 'https://cdn.example.com/' } })
       expect(result).toBe(html)
     })
+
+    describe.each([
+      ['in the document', (html: string) => html],
+      ['inside MSO comments', (html: string) => `<!--[if mso]>${html}<![endif]-->`],
+    ])('%s', (_, wrap) => {
+      it.each([
+        ['data URIs', 'data:image/png;base64,iVBORw0KGgo= 1x', 'data:image/png;base64,iVBORw0KGgo= 1x'],
+        ['data URIs without a descriptor', 'data:image/png;base64,iVBORw0KGgo=', 'data:image/png;base64,iVBORw0KGgo='],
+        ['data URIs with several commas', 'data:image/svg+xml,%3Csvg%20d=%270,0,8,8%27/%3E 1x, b.jpg 2x', 'data:image/svg+xml,%3Csvg%20d=%270,0,8,8%27/%3E 1x, https://cdn.example.com/b.jpg 2x'],
+        ['commas in absolute URLs', 'https://other.com/w_400,h_300/a.jpg 1x', 'https://other.com/w_400,h_300/a.jpg 1x'],
+        ['commas in relative URLs', 'w_400,h_300/a.jpg 1x, b.jpg 2x', 'https://cdn.example.com/w_400,h_300/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
+        ['candidates without a descriptor', 'a.jpg, b.jpg 2x', 'https://cdn.example.com/a.jpg, https://cdn.example.com/b.jpg 2x'],
+        ['candidates without a space between them', 'a.jpg 1x,b.jpg 2x', 'https://cdn.example.com/a.jpg 1x,https://cdn.example.com/b.jpg 2x'],
+        ['trailing commas', 'a.jpg 1x, ', 'https://cdn.example.com/a.jpg 1x, '],
+        ['a protocol-relative URL first', '//other.com/a.jpg 1x, b.jpg 2x', '//other.com/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
+        ['a URL under the base first', 'https://cdn.example.com/a.jpg 1x, b.jpg 2x', 'https://cdn.example.com/a.jpg 1x, https://cdn.example.com/b.jpg 2x'],
+        ['a template tag first', '{{ a }} 1x, b.jpg 2x', '{{ a }} 1x, https://cdn.example.com/b.jpg 2x'],
+        ['a template tag after the first candidate', 'a.jpg 1x, {{ b }} 2x', 'https://cdn.example.com/a.jpg 1x, {{ b }} 2x'],
+        ['template tags without descriptors', '{{ a }}, {{ b }}, c.jpg', '{{ a }}, {{ b }}, https://cdn.example.com/c.jpg'],
+        ['commas in template tags', 'a.jpg 1x, {{ b | f: 1, 2 }} 2x, {% c 1, 2 %} 3x, <%= d(1, 2) %> 4x', 'https://cdn.example.com/a.jpg 1x, {{ b | f: 1, 2 }} 2x, {% c 1, 2 %} 3x, <%= d(1, 2) %> 4x'],
+        ['template tags inside URLs', 'https://other.com/{{ a }}.jpg 1x, img/{{ b }}.jpg 2x', 'https://other.com/{{ a }}.jpg 1x, https://cdn.example.com/img/{{ b }}.jpg 2x'],
+      ])('handles %s', (_, srcset, expected) => {
+        const result = run(wrap(`<img srcset="${srcset}">`), { url: { base: 'https://cdn.example.com/' } })
+        expect(result).toBe(wrap(`<img srcset="${expected}">`))
+      })
+    })
   })
 
   describe('video elements', () => {

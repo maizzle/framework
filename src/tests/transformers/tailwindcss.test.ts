@@ -2,7 +2,7 @@ import path from 'node:path'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { tailwindcss, rewriteImportsSourceNone } from '../../transformers/tailwindcss.ts'
 import { parse, serialize } from '../../utils/ast/index.ts'
 import type { MaizzleConfig } from '../../types/config.ts'
@@ -265,6 +265,39 @@ describe('tailwindcss', () => {
         console.error = error
       }
     })
+
+    it('warns about an unresolvable package import in a string template', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      try {
+        const html = '<style>@import "#missing.css";</style>'
+        const result = serialize(await tailwindcss(parse(html), {}))
+
+        expect(result).toBe(html)
+        expect(warn).toHaveBeenCalledOnce()
+        expect(warn.mock.calls[0][0]).toContain('<style> #1 in a string template')
+        expect(warn.mock.calls[0][0]).toContain('#missing.css')
+      } finally {
+        warn.mockRestore()
+        error.mockRestore()
+      }
+    })
+
+    it('warns when a custom media query sort throws something other than an error', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      try {
+        const html = '<style>@media (max-width: 600px) { .a { color: red } } @media (max-width: 500px) { .a { color: blue } }</style>'
+        const result = await run(html, undefined, { css: { media: { sort: () => { throw 'bad sort' } } } })
+
+        expect(result).toBe(html)
+        expect(warn).toHaveBeenCalledOnce()
+        expect(warn.mock.calls[0][0]).toContain('it was left uncompiled: bad sort')
+      } finally {
+        warn.mockRestore()
+      }
+    })
   })
 
   describe('short-circuit', () => {
@@ -422,6 +455,14 @@ describe('tailwindcss', () => {
       const result = await run(html, path.join(dir, 'test.html'), { postcss: { removeAtRules: [] } })
 
       expect(result).toContain('color: #123456')
+      expect(result).not.toContain('@source')
+    })
+
+    it('leaves URL imports as they are', async () => {
+      const html = '<style>@import "https://fonts.googleapis.com/css2?family=Inter";</style><div class="underline">Test</div>'
+      const result = await run(html, path.join(dir, 'test.html'))
+
+      expect(result).toContain('@import "https://fonts.googleapis.com/css2?family=Inter";')
       expect(result).not.toContain('@source')
     })
   })

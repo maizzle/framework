@@ -147,8 +147,11 @@ describe('render', () => {
         </template>
       `)
 
-      const widths = [...html.matchAll(/<td style="width: ([^";]+)/g)].map(match => match[1])
-      expect(widths).toEqual(expected)
+      const tdWidths = [...html.matchAll(/<td style="width: ([^";]+)/g)].map(match => match[1])
+      const divWidths = [...html.matchAll(/<div style="(?=[^"]*inline-block)(?:[^"]*; )?(?:min-)?width: ([^";]+)/g)].map(match => match[1])
+
+      expect(tdWidths).toEqual(expected)
+      expect(divWidths).toEqual(expected)
     })
 
     it('backfills <Img> width from a sized ancestor when no width is set', async () => {

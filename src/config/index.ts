@@ -139,8 +139,7 @@ function normalizeConfig(
  * and for `.js` whose nearest package.json declares `"type": "module"`.
  * jiti hands such files to Node's native loader, which caches them in the
  * (unbustable) module registry, so we import them ourselves with a fresh
- * query instead. Everything else (CJS, TS) goes through jiti, which already
- * re-evaluates per instance.
+ * query instead. Everything else (CJS, TS) goes through jiti.
  */
 export function isNativeESM(absolutePath: string): boolean {
   const ext = extname(absolutePath)
@@ -176,7 +175,14 @@ async function importConfig(absolutePath: string, jiti: ReturnType<typeof create
     return mod.default ?? mod
   }
 
-  const mod = await jiti.import(absolutePath) as any
+  /**
+   * jiti loads CommonJS files through Node, which caches them, so config
+   * changes would be ignored until restarting. When forced to transpile
+   * the file, jiti evaluates it by itself and we get a fresh config.
+   */
+  const mod = await (['.js', '.cjs'].includes(extname(absolutePath))
+    ? jiti.evalModule(readFileSync(absolutePath, 'utf-8'), { filename: absolutePath, async: true, forceTranspile: true })
+    : jiti.import(absolutePath)) as any
   return mod.default ?? mod
 }
 

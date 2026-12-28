@@ -170,14 +170,6 @@ export async function serve(options: ServeOptions = {}) {
     customLogger: customLogger(),
   })
 
-  // Store renderer ref on server for cleanup
-  const originalClose = server.close.bind(server)
-  server.close = async () => {
-    setActiveRenderer(null)
-    await renderer.close()
-    return originalClose()
-  }
-
   await server.listen()
 
   const startupTime = Math.round(performance.now() - start)
@@ -300,12 +292,27 @@ function maizzleDevPlugin(
        * event firing mid-reload closes a stale renderer and leaks the new one.
        * Errors are caught so one failed task doesn't break the chain.
        */
+      let closing = false
       let watcherChain: Promise<void> = Promise.resolve()
       const enqueue = (task: () => Promise<void>): Promise<void> => {
-        watcherChain = watcherChain.then(task).catch((err) => {
+        watcherChain = watcherChain.then(() => closing ? undefined : task()).catch((err) => {
           console.error('[maizzle] watcher task failed:', err)
         })
         return watcherChain
+      }
+
+      /**
+       * Close the current renderer together with the server. A config reload
+       * replaces the renderer, so wait for one that is still running, as
+       * otherwise it would create a renderer that is never closed.
+       */
+      const closeServer = server.close.bind(server)
+      server.close = async () => {
+        closing = true
+        await watcherChain
+        setActiveRenderer(null)
+        await renderer.close()
+        return closeServer()
       }
 
       server.watcher.on('add', file => enqueue(async () => {

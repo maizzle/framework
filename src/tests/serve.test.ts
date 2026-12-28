@@ -163,6 +163,46 @@ describe('serve dev server', () => {
     }
   }, 40000)
 
+  it.each([
+    ['after', true],
+    ['during', false],
+  ])('closes every renderer when closed %s a config reload', async (_, waitForReload) => {
+    writeFileSync(join(tempDir, 'maizzle.config.js'), 'export default {}\n')
+
+    const open = new Set<Renderer>()
+    const spy = vi.spyOn(rendererMod, 'createRenderer').mockImplementation(async (opts) => {
+      const renderer = await realCreateRenderer(opts)
+      open.add(renderer)
+      const close = renderer.close.bind(renderer)
+      renderer.close = async () => {
+        open.delete(renderer)
+        return close()
+      }
+      return renderer
+    })
+
+    try {
+      server = await serve({ port: 3157, silent: true })
+      const before = getActiveRenderer()
+
+      server.watcher.emit('change', resolve(tempDir, 'maizzle.config.js'))
+      if (waitForReload) {
+        await vi.waitFor(() => expect(getActiveRenderer()).not.toBe(before), { timeout: 15000, interval: 100 })
+      }
+
+      await server.close()
+      server = undefined
+
+      // A reload that is still running would create its renderer after this
+      await new Promise(r => setTimeout(r, 1500))
+
+      expect(open.size).toBe(0)
+      expect(getActiveRenderer()).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+  }, 30000)
+
   it('clears the active renderer on close', async () => {
     server = await serve({ port: 3157, silent: true })
     expect(getActiveRenderer()).toBeTruthy()

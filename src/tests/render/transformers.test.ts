@@ -130,6 +130,30 @@ describe('render', () => {
       expect(result.html).toContain('1/3')
     })
 
+    it.each([
+      ['px', '<Column :width="200" /><Column />', ['200px', '400px']],
+      ['percentage', '<Column width="25%" /><Column />', ['25%', '450px']],
+      ['gutter', '<Column /><Column :width="20" /><Column />', ['290px', '20px', '290px']],
+      ['padded', '<Column :width="200" class="px-4" /><Column />', ['200px', '368px']],
+      ['nested', '<Column :width="200"><Row><Column /><Column /></Row></Column><Column />', ['200px', '100px', '100px', '400px']],
+    ])('sizes columns around a <Column> with a width prop (%s)', async (_, columns, expected) => {
+      const { html } = await render(`
+        <template>
+          <Layout>
+            <Container :width="600">
+              <Row>${columns}</Row>
+            </Container>
+          </Layout>
+        </template>
+      `)
+
+      const tdWidths = [...html.matchAll(/<td style="width: ([^";]+)/g)].map(match => match[1])
+      const divWidths = [...html.matchAll(/<div style="(?=[^"]*inline-block)(?:[^"]*; )?(?:min-)?width: ([^";]+)/g)].map(match => match[1])
+
+      expect(tdWidths).toEqual(expected)
+      expect(divWidths).toEqual(expected)
+    })
+
     it('backfills <Img> width from a sized ancestor when no width is set', async () => {
       symlinkSync(join(originalCwd, 'node_modules'), join(tempDir, 'node_modules'))
 

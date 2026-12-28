@@ -52,7 +52,7 @@ const columnCount = inject<ComputedRef<number> | null>('columnCount', null)
 const count = computed(() => columnCount?.value ?? 2)
 
 const useMarker = props.width == null
-const colId = useMarker ? nextId('co') : null
+const colId = nextId('co')
 
 const msoWidth = computed(() => {
   if (props.width != null) return normalizeToPixels(props.width)
@@ -109,7 +109,7 @@ const MsoAfter = () => createStaticVNode(
     :class="mergedClass"
     :style="styles"
     :data-maizzle-cw-id="colId"
-    :data-maizzle-cw-count="useMarker ? count : null"
+    :data-maizzle-cw-count="count"
   >
     <slot />
   </div>

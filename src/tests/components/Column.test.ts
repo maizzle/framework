@@ -72,8 +72,13 @@ describe('Column', () => {
       const div = wrapper.findAllComponents(Column)[0].find('div')
       expect(div.classes()).toContain('min-w-[400px]')
       expect(div.attributes('style')).toBeUndefined()
-      expect(div.attributes('data-maizzle-cw-id')).toBeUndefined()
-      expect(div.attributes('data-maizzle-cw-count')).toBeUndefined()
+    })
+
+    it('is still marked for the columnWidth transformer, so siblings can use the remaining width', () => {
+      const wrapper = mountLayout({}, {}, { width: '400px' })
+      const div = wrapper.findAllComponents(Column)[0].find('div')
+      expect(div.attributes('data-maizzle-cw-id')).toMatch(/^co\d+$/)
+      expect(div.attributes('data-maizzle-cw-count')).toBe('2')
     })
 
     it('adds px to numeric width', () => {

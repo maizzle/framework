@@ -2,14 +2,25 @@ import { dirname, resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
+/** Escape content for safe embedding in a static attribute value. */
+function escapeAttr(content: string): string {
+  return content
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
 /**
  * Vite plugin that pre-processes <Markdown> tags:
  * - Extracts slot content, dedents it, and passes as :content prop
  * - Resolves `src` prop to read file contents at build time
  */
 export function markdownExtract(): Plugin {
-  const re = /<(Markdown|markdown)((?:\s[^>]*?)?)>([\s\S]*?)<\/\1>/g
-  const selfClosingRe = /<(Markdown|markdown)((?:\s[^>]*?\bsrc\s*=\s*"[^"]*"[^>]*?))\/>/g
+  // Matches <Markdown ... /> and <Markdown ...>content</Markdown>
+  const re = /<(Markdown|markdown)((?:\s[^>]*?)?)(?:\/>|(?<!\/)>([\s\S]*?)<\/\1>)/g
+  const srcRe = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/
+  const contentRe = /\s(?::|v-bind:)?content\s*=\s*(?:"[^"]*"|'[^']*')/
 
   return {
     name: 'maizzle:markdown-extract',
@@ -18,13 +29,28 @@ export function markdownExtract(): Plugin {
       if (!id.endsWith('.vue') && !id.endsWith('.md')) return
       if (!code.includes('Markdown') && !code.includes('markdown')) return
 
-      let transformed = code
+      const transformed = code.replace(re, (_match, tag, attrs, slot = '') => {
+        // Handle <Markdown src="./file.md" /> — resolve and inline file content
+        const src = attrs.match(srcRe)
+        if (src) {
+          const srcPath = src[1] ?? src[2]
 
-      // Handle <Markdown>content</Markdown>
-      transformed = transformed.replace(re, (_match, tag, attrs, content) => {
+          try {
+            const fileContent = readFileSync(resolve(dirname(id), srcPath), 'utf-8').trim()
+
+            // Drop src and any existing content, so there's a single content attribute
+            const cleanAttrs = attrs.replace(srcRe, '').replace(contentRe, '')
+
+            return `<${tag}${cleanAttrs} content="${escapeAttr(fileContent)}" />`
+          } catch {
+            console.warn(`[maizzle] Could not read "${srcPath}", used by <Markdown> in ${id}`)
+          }
+        }
+
+        // Handle <Markdown>content</Markdown>
         if (/(?:^|\s):?content\b/.test(attrs) || /v-bind:content\b/.test(attrs)) return _match
 
-        const stripped = content.replace(/^\n+/, '').replace(/\s+$/, '')
+        const stripped = slot.replace(/^\n+/, '').replace(/\s+$/, '')
         if (!stripped) return _match
 
         const minIndent = stripped.match(/^[ \t]*(?=\S)/gm)
@@ -34,39 +60,7 @@ export function markdownExtract(): Plugin {
           ? stripped.replace(new RegExp(`^[ \\t]{${minIndent}}`, 'gm'), '')
           : stripped
 
-        const escaped = dedented
-          .replace(/&/g, '&amp;')
-          .replace(/"/g, '&quot;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-
-        return `<${tag}${attrs} content="${escaped}" />`
-      })
-
-      // Handle <Markdown src="./file.md" /> — resolve and inline file content
-      transformed = transformed.replace(selfClosingRe, (_match, tag, attrs) => {
-        const srcPath = attrs.match(/\bsrc\s*=\s*"([^"]*)"/)[1]
-        const resolvedPath = resolve(dirname(id), srcPath)
-
-        let fileContent: string
-        try {
-          fileContent = readFileSync(resolvedPath, 'utf-8').trim()
-        } catch {
-          return _match
-        }
-
-        // Drop the src prop and any content the slot pass already injected,
-        // so `src` resolves to a single content attribute (no duplicates).
-        const cleanAttrs = attrs
-          .replace(/\s*\bsrc\s*=\s*"[^"]*"/, '')
-          .replace(/\s*\bcontent\s*=\s*"[^"]*"/, '')
-        const escaped = fileContent
-          .replace(/&/g, '&amp;')
-          .replace(/"/g, '&quot;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-
-        return `<${tag}${cleanAttrs} content="${escaped}" />`
+        return `<${tag}${attrs} content="${escapeAttr(dedented)}" />`
       })
 
       if (transformed !== code) {

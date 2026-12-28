@@ -40,6 +40,18 @@ describe('resolveConfig', () => {
     expect(config.output?.path).toBe('dist')
   })
 
+  it.each(['maizzle.config.js', 'maizzle.config.cjs'])('reloads a CommonJS %s after it changes', async (file) => {
+    writeFileSync(join(tempDir, 'package.json'), '{}')
+    writeFileSync(join(tempDir, 'shared.js'), 'module.exports = { shared: true }')
+
+    writeFileSync(join(tempDir, file), 'module.exports = { ...require("./shared"), foo: "first", dir: __dirname }')
+    const config = await resolveConfig(file, tempDir)
+    expect(config).toMatchObject({ shared: true, foo: 'first', dir: tempDir })
+
+    writeFileSync(join(tempDir, file), 'module.exports = { foo: "second" }')
+    expect((await resolveConfig(file, tempDir)).foo).toBe('second')
+  })
+
   it('loads maizzle.config.ts from cwd', async () => {
     writeFileSync(
       join(tempDir, 'maizzle.config.ts'),

@@ -526,20 +526,20 @@ export async function createRenderer(
       const m = queue.pop() as any
       if (!m || visited.has(m)) continue
       visited.add(m)
-      const file = m.file ? normalizePath(m.file) : undefined
+      const file = normalizePath(m.file)
       /**
        * Prune node_modules subtrees (their imports can't be project
        * files), but keep the framework's own built-in components
        * (in node_modules when installed from npm).
        */
-      if (file && file.includes('/node_modules/') && !file.startsWith(`${builtinsDir}/`)) continue
-      if (file && isAbsolute(file)) files.add(file)
+      if (file.includes('/node_modules/') && !file.startsWith(`${builtinsDir}/`)) continue
+      if (isAbsolute(file)) files.add(file)
       /**
        * Traversal is tracked per module node, not per file, so virtual
-       * modules (no file) and query variants of an already-seen file
+       * modules (no real file) and query variants of an already-seen file
        * still contribute their imports.
        */
-      for (const dep of [...(m.ssrImportedModules ?? []), ...(m.importedModules ?? [])]) queue.push(dep)
+      for (const dep of [...m.ssrImportedModules, ...m.importedModules]) queue.push(dep)
     }
     return [...files]
   }
@@ -591,8 +591,9 @@ export async function createRenderer(
           } finally {
             if (hasOverride) {
               sourceOverrides.delete(input)
+              // Vite registers the module before loading it, so it exists even if that failed
               const mod = await server.moduleGraph.getModuleByUrl(input)
-              if (mod) server.moduleGraph.invalidateModule(mod)
+              server.moduleGraph.invalidateModule(mod!)
             }
           }
         }
@@ -681,8 +682,6 @@ export async function createRenderer(
 
         if (hasTeleports) {
           for (const [rawTarget, content] of Object.entries(ssrContext.teleports) as [string, string][]) {
-            if (!content) continue
-
             const prepend = rawTarget.endsWith(':start')
             const target = prepend ? rawTarget.slice(0, -6) : rawTarget
             const targetChildren = parseDom(stripSsrMarkers(content))
@@ -703,8 +702,8 @@ export async function createRenderer(
                 }
 
                 el.children = prepend
-                  ? [...targetChildren, ...(el.children || [])] as any
-                  : [...(el.children || []), ...targetChildren] as any
+                  ? [...targetChildren, ...el.children] as any
+                  : [...el.children, ...targetChildren] as any
               }
             })
           }

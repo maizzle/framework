@@ -8,8 +8,8 @@ import type { Plugin } from 'vite'
  * Vue attempting to compile it as template syntax.
  */
 export function codeBlockExtract(): Plugin {
-  // Matches <CodeBlock ...>content</CodeBlock> (and kebab-case <code-block>)
-  const re = /<(CodeBlock|code-block)((?:\s[^>]*?)?)>([\s\S]*?)<\/\1>/g
+  // Matches <CodeBlock ...>content</CodeBlock> (and kebab-case <code-block>), but not <CodeBlock ... />
+  const re = /<(CodeBlock|code-block)((?:\s[^>]*?)?)(?<!\/)>([\s\S]*?)<\/\1>/g
 
   return {
     name: 'maizzle:code-block-extract',

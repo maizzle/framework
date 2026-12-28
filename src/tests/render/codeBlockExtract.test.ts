@@ -25,6 +25,15 @@ describe('codeBlockExtract', () => {
     expect(transform('<CodeBlock :code="src">ignored</CodeBlock>')).toBeUndefined()
   })
 
+  it.each([
+    '<CodeBlock code="a" />',
+    '<CodeBlock :code="a" />',
+    '<CodeBlock code="a"/>',
+  ])('does not treat %s as the start of a later tag', (selfClosing) => {
+    const result = transform(`${selfClosing}<p>b</p><CodeBlock>c</CodeBlock>`)
+    expect(result?.code).toBe(`${selfClosing}<p>b</p><CodeBlock code="c" />`)
+  })
+
   it('leaves a CodeBlock with empty content untouched', () => {
     expect(transform('<CodeBlock>   \n  </CodeBlock>')).toBeUndefined()
   })

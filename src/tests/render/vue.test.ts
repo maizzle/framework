@@ -513,6 +513,26 @@ describe('render', () => {
       }
     })
 
+    it('uses a relative import in the d.ts for prefixed sources next to it', async () => {
+      writeSfc(tempDir, '.maizzle/ui/Badge.vue', '<template><div /></template>')
+
+      const renderer = await createRenderer({
+        dts: true,
+        root: tempDir,
+        componentDirs: normalizeComponentSources(
+          [{ path: '.maizzle/ui', prefix: 'Ui' }],
+          tempDir,
+        ),
+      })
+
+      try {
+        const content = readFileSync(join(tempDir, '.maizzle/prefixed-components.d.ts'), 'utf-8')
+        expect(content).toContain(`UiBadge: typeof import('./ui/Badge.vue')['default']`)
+      } finally {
+        await renderer.close()
+      }
+    })
+
     describe('watching prefixed sources', () => {
       let server: ViteDevServer
       let renderer: Renderer

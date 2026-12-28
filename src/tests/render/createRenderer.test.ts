@@ -271,6 +271,78 @@ describe('createRenderer', () => {
     }
   })
 
+  it('invalidate recompiles a template that changed on disk', async () => {
+    const path = join(tempDir, 'emails/test.vue')
+    writeSfc(tempDir, 'emails/test.vue', '<template><div>ONE</div></template>')
+
+    // Without a watcher, only invalidate() can make the renderer read the file again
+    const renderer = await createRenderer({ root: tempDir, vite: { server: { watch: null } } })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      expect((await renderer.render(path, config)).html).toContain('ONE')
+
+      writeSfc(tempDir, 'emails/test.vue', '<template><div>TWO</div></template>')
+      expect((await renderer.render(path, config)).html).toContain('ONE')
+
+      await renderer.invalidate(path)
+      expect((await renderer.render(path, config)).html).toContain('TWO')
+    } finally {
+      await renderer.close()
+    }
+  })
+
+  it('surfaces the original error when a template with a source override fails to load', async () => {
+    writeSfc(tempDir, 'emails/test.vue', '<template><div>ORIGINAL</div></template>')
+
+    const path = join(tempDir, 'emails/test.vue')
+    let fail = true
+    const renderer = await createRenderer({
+      root: tempDir,
+      vite: {
+        plugins: [{
+          name: 'mz-test-load-error',
+          load(id: string) {
+            if (fail && id === path) throw new Error('could not load template')
+          },
+        }],
+      },
+    })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      await expect(renderer.render(path, config, { source: '<template><div>REWRITTEN</div></template>' }))
+        .rejects.toThrow('could not load template')
+
+      fail = false
+      expect((await renderer.render(path, config)).html).toContain('ORIGINAL')
+    } finally {
+      await renderer.close()
+    }
+  })
+
+  it('returns no sourceFiles for a template provided by a Vite plugin', async () => {
+    const renderer = await createRenderer({
+      root: tempDir,
+      vite: {
+        plugins: [{
+          name: 'mz-test-virtual-template',
+          resolveId(id: string) {
+            if (id === 'virtual:mz-email') return '\0virtual:mz-email'
+          },
+          load(id: string) {
+            if (id === '\0virtual:mz-email') return `import { h } from 'vue'\nexport default { render: () => h('div', 'Virtual') }`
+          },
+        }],
+      },
+    })
+    try {
+      const result = await renderer.render('virtual:mz-email', await resolveConfig({ root: tempDir }))
+      expect(result.html).toContain('<div>Virtual</div>')
+      expect(result.sourceFiles).toBeUndefined()
+    } finally {
+      await renderer.close()
+    }
+  })
+
   it('invalidateAll clears the module graph without error', async () => {
     const renderer = await createRenderer({ root: tempDir })
     try {

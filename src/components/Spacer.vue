@@ -50,6 +50,8 @@ const horizontalStyles = computed(() => {
 
 const msoFontWidth = computed(() => {
   const widthPx = parsePixelValue(props.width)
+  if (!widthPx) return ''
+
   const emspBase = 16
   const maxPercent = 500
   const maxPerEmsp = emspBase * (maxPercent / 100)

@@ -677,6 +677,30 @@ describe('tailwindcss', () => {
       expect(result).toMatch(/<div class="p-4 rounded bg-linear-gradient-to-r-from-red-500-to-blue-500">/)
     })
 
+    it.each([
+      ['next to a gradient', 'bg-linear-to-r from-red-500 to-do', /<div class="to-do bg-linear-gradient-\S+">/],
+      ['as the gradient', 'bg-linear-brand from-red-500', /<div class="bg-linear-brand from-red-500">/],
+    ])('keeps custom classes named like gradient utilities (%s)', async (_, classes, element) => {
+      const html = `<style>${tw} .to-do { color: #010101 } .bg-linear-brand { background-image: url(brand.png) }</style>`
+        + `<div class="${classes}">x</div><div class="bg-linear-to-r from-red-500">x</div>`
+      const result = await run(html, undefined, { postcss: { removeAtRules: [] } })
+
+      expect(result).toMatch(element)
+      expect(result).toMatch(/\.to-do \{\s*color: #010101;\s*\}/)
+      expect(result).toMatch(/\.bg-linear-brand \{\s*background-image: url\("?brand\.png"?\);\s*\}/)
+      expect(result).toContain('linear-gradient(to right, #fb2c36, rgba(0, 0, 0, 0))')
+    })
+
+    it('keeps the gradient classes when the CSS does not compile', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const html = `<style>${tw} @apply nope;</style><div class="bg-linear-to-r from-red-500">x</div>`
+      const result = await run(html)
+
+      expect(warn).toHaveBeenCalled()
+      expect(result).toContain('<div class="bg-linear-to-r from-red-500">')
+      warn.mockRestore()
+    })
+
     it('suffixes generated names when distinct combos sanitize to the same class', async () => {
       /**
        * All three arbitrary values sanitize to `from-ff0000` ([, ], #,

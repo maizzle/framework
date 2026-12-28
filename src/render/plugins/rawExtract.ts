@@ -8,7 +8,8 @@ import type { Plugin } from 'vite'
  * by ESPs / Handlebars / Liquid) inside <Raw> without Vue parsing it.
  */
 export function rawExtract(): Plugin {
-  const re = /<(Raw)((?:\s[^>]*?)?)>([\s\S]*?)<\/\1>/g
+  // Matches <Raw ...>content</Raw>, but not <Raw ... />
+  const re = /<(Raw)((?:\s[^>]*?)?)(?<!\/)>([\s\S]*?)<\/\1>/g
 
   return {
     name: 'maizzle:raw-extract',

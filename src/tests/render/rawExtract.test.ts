@@ -26,6 +26,15 @@ describe('rawExtract', () => {
     expect(transform(code)).toBeUndefined()
   })
 
+  it.each([
+    '<Raw content="a" />',
+    '<Raw :content="a" />',
+    '<Raw content="a"/>',
+  ])('does not treat %s as the start of a later tag', (selfClosing) => {
+    const result = transform(`${selfClosing}<p>b</p><Raw>c</Raw>`)
+    expect(result?.code).toBe(`${selfClosing}<p>b</p><Raw content="c" />`)
+  })
+
   it('leaves a Raw tag with empty content untouched', () => {
     const code = '<Raw>   \n  </Raw>'
     expect(transform(code)).toBeUndefined()

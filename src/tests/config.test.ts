@@ -86,6 +86,23 @@ describe('resolveConfig', () => {
     ).rejects.toThrow('Config file not found')
   })
 
+  it('loads and reloads maizzle.config.js in a "type": "module" project', async () => {
+    writeFileSync(join(tempDir, 'package.json'), '{ "type": "module" }')
+
+    writeFileSync(join(tempDir, 'maizzle.config.js'), 'export default { foo: "first" }')
+    expect((await resolveConfig(undefined, tempDir)).foo).toBe('first')
+
+    writeFileSync(join(tempDir, 'maizzle.config.js'), 'export default { foo: "second" }')
+    expect((await resolveConfig(undefined, tempDir)).foo).toBe('second')
+  })
+
+  it.each(['maizzle.config.js', 'maizzle.config.ts'])('supports named exports in %s', async (file) => {
+    writeFileSync(join(tempDir, 'package.json'), '{ "type": "module" }')
+    writeFileSync(join(tempDir, file), 'export const foo = "bar"')
+
+    expect((await resolveConfig(undefined, tempDir)).foo).toBe('bar')
+  })
+
   describe('isNativeESM', () => {
     // Native ESM is loaded via Node's import() (cache-busted on reload);
     // everything else goes through jiti. Misclassifying drives both stale
@@ -108,6 +125,11 @@ describe('resolveConfig', () => {
 
     it('treats a .js config as non-native without "type": "module"', () => {
       writeFileSync(join(tempDir, 'package.json'), '{}')
+      expect(isNativeESM(join(tempDir, 'maizzle.config.js'))).toBe(false)
+    })
+
+    it('treats a .js config as non-native when package.json is invalid', () => {
+      writeFileSync(join(tempDir, 'package.json'), '{ "type": "module"')
       expect(isNativeESM(join(tempDir, 'maizzle.config.js'))).toBe(false)
     })
   })

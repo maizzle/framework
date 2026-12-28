@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'happy-dom',
+    // Let Node import these, Vitest can't resolve the file:// URLs we load them from
+    server: { deps: { external: [/\/maizzle\.config\.js/] } },
     coverage: {
       exclude: [
         ...coverageConfigDefaults.exclude,

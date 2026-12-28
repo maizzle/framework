@@ -45,10 +45,7 @@ export function markdownExtract(): Plugin {
 
       // Handle <Markdown src="./file.md" /> — resolve and inline file content
       transformed = transformed.replace(selfClosingRe, (_match, tag, attrs) => {
-        const srcMatch = attrs.match(/\bsrc\s*=\s*"([^"]*)"/)
-        if (!srcMatch) return _match
-
-        const srcPath = srcMatch[1]
+        const srcPath = attrs.match(/\bsrc\s*=\s*"([^"]*)"/)[1]
         const resolvedPath = resolve(dirname(id), srcPath)
 
         let fileContent: string

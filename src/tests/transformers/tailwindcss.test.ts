@@ -607,6 +607,27 @@ describe('tailwindcss', () => {
       expect(result).toContain('linear-gradient(to right, #625fff 25%, #f6339a 90%)')
     })
 
+    it.each([
+      ['30%', '#fff 30%'],
+      ['50%', '#fff'],
+    ])('supports a via position of %s', async (position, stop) => {
+      const result = await gradient(`bg-linear-to-r from-indigo-500 via-white via-${position} to-pink-500`)
+
+      expect(result).toContain(`linear-gradient(to right, #625fff, ${stop}, #f6339a)`)
+    })
+
+    it('ignores stops that do not exist in Tailwind', async () => {
+      const result = await gradient('bg-linear-to-r from-indigo-500 via-nope to-pink-500')
+
+      expect(result).toContain('linear-gradient(to right, #625fff, #f6339a)')
+    })
+
+    it('writes no gradient for a direction that does not exist in Tailwind', async () => {
+      const result = await gradient('bg-linear-nope from-indigo-500 to-pink-500')
+
+      expect(result).not.toContain('linear-gradient(')
+    })
+
     it('supports arbitrary color values', async () => {
       const result = await gradient('bg-linear-to-r from-[#ff0000] to-[#0000ff]')
 

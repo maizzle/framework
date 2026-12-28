@@ -28,6 +28,11 @@ describe('quoteFontFamilies', () => {
     expect(out).toBe(`.f { font-family: 'Open Sans', sans-serif }`)
   })
 
+  it('does not end a quoted family at an escaped quote', async () => {
+    const out = await run(String.raw`.f { font-family: "My \" Font, Bold", Open Sans }`)
+    expect(out).toBe(String.raw`.f { font-family: "My \" Font, Bold", "Open Sans" }`)
+  })
+
   it('does not touch generic keywords with spaces', async () => {
     const out = await run('.f { font-family: ui-sans-serif, system-ui, sans-serif }')
     expect(out).toBe('.f { font-family: ui-sans-serif, system-ui, sans-serif }')

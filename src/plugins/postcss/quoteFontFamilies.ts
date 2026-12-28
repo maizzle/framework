@@ -1,12 +1,5 @@
 import type { Plugin } from 'postcss'
 
-const GENERIC_KEYWORDS = new Set([
-  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy',
-  'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
-  'emoji', 'math', 'fangsong',
-  'inherit', 'initial', 'unset', 'revert', 'revert-layer',
-])
-
 /**
  * Split a font-family value on top-level commas only, preserving quoted
  * strings and parenthesised groups like `var(...)`.
@@ -60,7 +53,6 @@ export function quoteFontFamilies(): Plugin {
           if (token.startsWith('"') || token.startsWith("'")) return token
           if (token.startsWith('var(')) return token
           if (!token.includes(' ')) return token
-          if (GENERIC_KEYWORDS.has(token.toLowerCase())) return token
 
           changed = true
           return `"${token}"`

@@ -145,6 +145,11 @@ describe('pruneVars', () => {
       expect(result).not.toContain('--b')
     })
 
+    it('keeps circular dependencies that are used', async () => {
+      const css = ':root { --a: var(--b); --b: var(--a) } .foo { color: var(--a) }'
+      expect(await run(css)).toBe(css)
+    })
+
     it('handles var() in shorthand values', async () => {
       const css = ':root { --gap: 10px } .foo { margin: var(--gap) 0 var(--gap) 0 }'
       const result = await run(css)

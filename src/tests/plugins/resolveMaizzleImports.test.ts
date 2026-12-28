@@ -40,6 +40,12 @@ describe('resolveMaizzleImports', () => {
     expect(out).toBe(css)
   })
 
+  it('leaves url() imports untouched', async () => {
+    const css = '@import url("https://fonts.googleapis.com/css2?family=Inter");'
+    const out = await run(css)
+    expect(out).toBe(css)
+  })
+
   it('does not match prefix-only matches like @maizzle/tailwindcss-something', async () => {
     const css = '@import "@maizzle/tailwindcss-extra";'
     const out = await run(css)

@@ -46,7 +46,7 @@ interface UtilityInfo {
   viaPosition?: string
   toPosition?: string
   /** The source rule, used to anchor the generated rule in the cascade. */
-  rule?: Rule
+  rule: Rule
 }
 
 const GRADIENT_UTILITY_RE = /^(from|via|to)-|^bg-(linear|radial|conic)\b/
@@ -84,7 +84,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
         const cls = selectorToClass(rule.selector)
         if (!cls || !GRADIENT_UTILITY_RE.test(cls)) return
 
-        const info = utilities.get(cls) ?? {}
+        const info: UtilityInfo = { ...utilities.get(cls), rule }
 
         // Only read declarations directly on the rule, skipping the
         // nested @supports overrides Tailwind adds for oklab.
@@ -120,18 +120,14 @@ export default (combos: GradientCombo[] = []): Plugin => {
           }
         })
 
-        info.rule = rule
         utilities.set(cls, info)
       })
 
       // Emit one flat rule per combo.
       for (const combo of combos) {
-        const fnClass = combo.classes.find(c => /^bg-(linear|radial|conic)\b/.test(c))
-        if (!fnClass) continue
-
+        const fnClass = combo.classes.find(c => /^bg-(linear|radial|conic)\b/.test(c))!
         const fnInfo = utilities.get(fnClass)
-        const fn = fnInfo?.fn
-        if (!fn) continue
+        if (!fnInfo?.fn) continue
 
         let from: string | undefined
         let via: string | undefined
@@ -155,7 +151,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
         from = from ?? 'transparent'
         to = to ?? 'transparent'
 
-        const direction = fnInfo?.position ? stripInterpolation(fnInfo.position) : ''
+        const direction = fnInfo.position ? stripInterpolation(fnInfo.position) : ''
 
         const stops: string[] = []
         stops.push(fromPosition && fromPosition !== '0%' ? `${from} ${fromPosition}` : from)
@@ -167,7 +163,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
         const args = direction ? `${direction}, ${stops.join(', ')}` : stops.join(', ')
 
         const generated = new Rule({ selector: `.${combo.className}` })
-        generated.append({ prop: 'background-image', value: `${fn}-gradient(${args})` })
+        generated.append({ prop: 'background-image', value: `${fnInfo.fn}-gradient(${args})` })
 
         /**
          * Insert at the position of the source utility rule (still present
@@ -175,12 +171,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
          * in the cascade. Appending to the root would move it past any
          * later author CSS that should override it.
          */
-        const anchor = fnInfo?.rule
-        if (anchor?.parent) {
-          anchor.before(generated)
-        } else {
-          root.append(generated)
-        }
+        fnInfo.rule.before(generated)
       }
 
       // Remove the now-dead gradient utility rules.

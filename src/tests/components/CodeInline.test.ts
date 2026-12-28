@@ -4,7 +4,7 @@ import { createSSRApp, h, Suspense } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import CodeInline from '../../components/CodeInline.vue'
 
-function render(props: Record<string, string> = {}, slotContent?: string) {
+function render(props: Record<string, string> = {}, slotContent?: unknown) {
   const app = createSSRApp({
     render: () => h(Suspense, null, {
       default: () => h(CodeInline, props, slotContent
@@ -30,6 +30,12 @@ describe('CodeInline', () => {
       const html = await render({}, 'npm install')
 
       expect(html).toContain('npm install')
+    })
+
+    it('keeps the text of nested elements in the slot', async () => {
+      const html = await render({}, [h('b', ['npm ', h('i', 'install')]), ' maizzle'])
+
+      expect(html).toContain('>npm install maizzle</code>')
     })
 
     it('prefers code prop over slot', async () => {
@@ -119,6 +125,12 @@ describe('CodeInline', () => {
       expect(html).toMatch(/<code class="[^"]*\bpy-0\.5\b/)
       expect(html).toMatch(/<code class="[^"]*\bpx-1\.5\b/)
       expect(html).toMatch(/<code class="[^"]*\btext-\[11px\]/)
+    })
+
+    it('passes user style through when theme is set', async () => {
+      const html = await render({ code: 'foo', theme: 'github-light', style: 'font-weight:bold' })
+
+      expect(html).toMatch(/<code class="[^"]*" style="font-weight:bold"/)
     })
 
     it('strips shiki\'s <pre><code> wrapper and emits a single <code>', async () => {

@@ -515,9 +515,9 @@ export async function createRenderer(
    * unplugin appear as real static imports, so built-ins and userland
    * components are all reachable here. node_modules deps are skipped.
    */
-  function collectSourceFiles(entryPath: string): string[] | undefined {
-    const mods = server.moduleGraph.getModulesByFile(normalizePath(entryPath))
-    if (!mods || mods.size === 0) return undefined
+  function collectSourceFiles(entryId: string): string[] | undefined {
+    const mods = server.moduleGraph.getModulesByFile(normalizePath(entryId))
+    if (!isAbsolute(entryId) || !mods || mods.size === 0) return undefined
     const builtinsDir = normalizePath(frameworkComponentsDir)
     const files = new Set<string>()
     const visited = new Set<unknown>()
@@ -549,6 +549,7 @@ export async function createRenderer(
       let component: Component
       let configKey: InjectionKey<MaizzleConfig>
       let contextKey: InjectionKey<RenderContext>
+      let entryId: string | undefined
 
       if (typeof input === 'string') {
         /**
@@ -575,6 +576,13 @@ export async function createRenderer(
           }
         } else {
           /**
+           * Vite resolves symlinks, so the module id can be a different
+           * path than the input. Everything below must use the id.
+           */
+          const mod = await server.moduleGraph.ensureEntryFromUrl(input, true)
+          entryId = mod.id!
+
+          /**
            * A beforeRender handler may have rewritten the source. Register it
            * under the real path id and invalidate so ssrLoadModule compiles
            * the override; clear + invalidate afterwards so the override never
@@ -582,18 +590,15 @@ export async function createRenderer(
            */
           const hasOverride = opts?.source !== undefined
           if (hasOverride) {
-            sourceOverrides.set(input, opts!.source!)
-            const mod = await server.moduleGraph.getModuleByUrl(input)
-            if (mod) server.moduleGraph.invalidateModule(mod)
+            sourceOverrides.set(entryId, opts!.source!)
+            server.moduleGraph.invalidateModule(mod)
           }
           try {
             component = (await server.ssrLoadModule(input)).default
           } finally {
             if (hasOverride) {
-              sourceOverrides.delete(input)
-              // Vite registers the module before loading it, so it exists even if that failed
-              const mod = await server.moduleGraph.getModuleByUrl(input)
-              server.moduleGraph.invalidateModule(mod!)
+              sourceOverrides.delete(entryId)
+              server.moduleGraph.invalidateModule(mod)
             }
           }
         }
@@ -726,9 +731,7 @@ export async function createRenderer(
         html = html.replace(/<body([^>]*)>/, `<body$1>${previewHtml}`)
       }
 
-      const sourceFiles = typeof input === 'string' && !input.includes('<template') && !input.includes('<script')
-        ? collectSourceFiles(input)
-        : undefined
+      const sourceFiles = entryId ? collectSourceFiles(entryId) : undefined
 
       return {
         html,

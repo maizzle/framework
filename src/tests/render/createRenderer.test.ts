@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render } from '../../render/index.ts'
 import { createRenderer } from '../../render/createRenderer.ts'
@@ -266,6 +266,28 @@ describe('createRenderer', () => {
       expect((await renderer.render(path, config, { source })).html).toContain('REWRITTEN')
 
       expect((await renderer.render(path, config)).html).toContain('ORIGINAL')
+    } finally {
+      await renderer.close()
+    }
+  })
+
+  it.each([
+    ['by default', false, 'real/test.vue'],
+    ['with preserveSymlinks', true, 'emails/test.vue'],
+  ])('supports symlinked templates %s', async (_, preserveSymlinks, sourceFile) => {
+    writeSfc(tempDir, 'real/test.vue', '<template><div>ORIGINAL</div></template>')
+    symlinkSync(join(tempDir, 'real'), join(tempDir, 'emails'))
+
+    const path = join(tempDir, 'emails/test.vue')
+    const renderer = await createRenderer({ root: tempDir, vite: { resolve: { preserveSymlinks } } })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      const rewritten = await renderer.render(path, config, { source: '<template><div>REWRITTEN</div></template>' })
+      expect(rewritten.html).toContain('REWRITTEN')
+
+      const { html, sourceFiles } = await renderer.render(path, config)
+      expect(html).toContain('ORIGINAL')
+      expect(sourceFiles).toEqual([join(realpathSync(tempDir), sourceFile)])
     } finally {
       await renderer.close()
     }

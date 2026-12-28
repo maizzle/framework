@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -69,8 +69,45 @@ describe('markdownExtract', () => {
     }
   })
 
-  it('leaves the tag untouched when the src file cannot be read', () => {
+  it.each([
+    '<Markdown src="./note.md"></Markdown>',
+    '<Markdown src="./note.md">\n</Markdown>',
+    "<Markdown src='./note.md' />",
+    "<Markdown src='./note.md'></Markdown>",
+    '<Markdown :content="md" src="./note.md" />',
+  ])('inlines file content for %s', (code) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mdx-'))
+    try {
+      writeFileSync(join(dir, 'note.md'), '# Title')
+      const result = transform(code, join(dir, 'page.vue'))
+      expect(result?.code).toMatch(/^<Markdown\s+content="# Title" \/>$/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not treat a self-closing tag as the start of a later one', () => {
+    const result = transform('<Markdown content="a" /><p>b</p><Markdown>c</Markdown>', '/x/a.vue')
+    expect(result?.code).toBe('<Markdown content="a" /><p>b</p><Markdown content="c" />')
+  })
+
+  it('does not treat src in slot content as the prop', () => {
+    const result = transform("<Markdown>Use src='./note.md' here</Markdown>", '/x/a.vue')
+    expect(result?.code).toBe('<Markdown content="Use src=\'./note.md\' here" />')
+  })
+
+  it('leaves the tag untouched and warns when the src file cannot be read', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const code = '<Markdown src="./missing.md" />'
     expect(transform(code, '/x/page.vue')).toBeUndefined()
+    expect(warn).toHaveBeenCalledExactlyOnceWith('[maizzle] Could not read "./missing.md", used by <Markdown> in /x/page.vue')
+    warn.mockRestore()
+  })
+
+  it('falls back to slot content when the src file cannot be read', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = transform('<Markdown src="./missing.md">slot</Markdown>', '/x/page.vue')
+    expect(result?.code).toContain('content="slot"')
+    warn.mockRestore()
   })
 })

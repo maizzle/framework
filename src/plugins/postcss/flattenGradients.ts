@@ -39,6 +39,8 @@ type GradientFn = 'linear' | 'radial' | 'conic'
 interface UtilityInfo {
   fn?: GradientFn
   position?: string
+  /** Whether `position` is a custom value, which may include the stops. */
+  custom?: boolean
   from?: string
   via?: string
   to?: string
@@ -54,9 +56,10 @@ const GENERATED_RE = /^bg-(linear|radial|conic)-gradient-/
 /**
  * Color-interpolation method Tailwind appends to the position (e.g.
  * `in oklab`, `in oklch longer hue`). It always trails the direction and
- * is unsupported in email, so strip from `in <space>` to the end.
+ * is unsupported in email, so strip from `in <space>` to the end, or
+ * to the first comma in gradients that include their own stops.
  */
-const INTERP_RE = /(?:^|\s+)in\s+\S.*$/i
+const INTERP_RE = /^in\s+[^,]+(?:,|$)|\s+in\s+[^,]+/i
 
 /** Turn a single-class selector into its raw class token (`.from-\[\#f00\]` -> `from-[#f00]`). */
 function selectorToClass(selector: string): string | null {
@@ -115,6 +118,8 @@ export default (combos: GradientCombo[] = []): Plugin => {
             case 'background-image': {
               const fn = node.value.match(/^(linear|radial|conic)-gradient\(/)
               if (fn) info.fn = fn[1] as GradientFn
+              // Tailwind falls back to custom values: `var(--tw-gradient-stops, 25deg, red, blue)`
+              info.custom = /--tw-gradient-stops\s*,/.test(node.value)
               break
             }
           }
@@ -151,6 +156,8 @@ export default (combos: GradientCombo[] = []): Plugin => {
           if (info.toPosition !== undefined) toPosition = info.toPosition
         }
 
+        const isComplete = fnInfo?.custom && [from, via, to].every(stop => stop === undefined)
+
         // Tailwind defaults an unset from/to to transparent (#0000).
         from = from ?? 'transparent'
         to = to ?? 'transparent'
@@ -164,7 +171,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
         }
         stops.push(toPosition && toPosition !== '100%' ? `${to} ${toPosition}` : to)
 
-        const args = direction ? `${direction}, ${stops.join(', ')}` : stops.join(', ')
+        const args = [direction, ...(isComplete ? [] : stops)].filter(Boolean).join(', ')
 
         const generated = new Rule({ selector: `.${combo.className}` })
         generated.append({ prop: 'background-image', value: `${fn}-gradient(${args})` })

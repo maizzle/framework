@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render } from '../../render/index.ts'
 import { createRenderer } from '../../render/createRenderer.ts'
@@ -287,7 +287,62 @@ describe('createRenderer', () => {
 
       const { html, sourceFiles } = await renderer.render(path, config)
       expect(html).toContain('ORIGINAL')
-      expect(sourceFiles).toEqual([join(realpathSync(tempDir), sourceFile)])
+      expect(sourceFiles).toEqual([join(tempDir, sourceFile)])
+    } finally {
+      await renderer.close()
+    }
+  })
+
+  // Vue compiles <script lang="tsx"> as a separate module, but inlines <script lang="ts">
+  it.each(['ts', 'tsx'])('compiles a source override for a template with %s script and style blocks', async (lang) => {
+    const source = (text: string) => `
+      <script lang="${lang}">export const a: string = '${text}'</script>
+      <script setup lang="${lang}">const b: string = '${text}'</script>
+      <template><div>{{ a }} {{ b }}</div></template>
+      <style>.x { color: red }</style>
+    `
+    writeSfc(tempDir, 'emails/test.vue', source('ORIGINAL'))
+
+    const path = join(tempDir, 'emails/test.vue')
+    const renderer = await createRenderer({ root: tempDir })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      const first = await renderer.render(path, config, { source: source('FIRST') })
+      expect(first.html).toContain('FIRST FIRST')
+
+      expect((await renderer.render(path, config)).html).toContain('ORIGINAL ORIGINAL')
+
+      const second = await renderer.render(path, config, { source: source('SECOND') })
+      expect(second.html).toContain('SECOND SECOND')
+    } finally {
+      await renderer.close()
+    }
+  })
+
+  it('supports templates that a Vite plugin resolves with a query', async () => {
+    writeSfc(tempDir, 'emails/test.vue', '<template><div>ORIGINAL</div></template>')
+
+    const path = join(tempDir, 'emails/test.vue')
+    const renderer = await createRenderer({
+      root: tempDir,
+      vite: {
+        plugins: [{
+          name: 'mz-test-query',
+          enforce: 'pre',
+          resolveId(id: string) {
+            if (id === path) return `${path}?variant=email`
+          },
+        }],
+      },
+    })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      const rewritten = await renderer.render(path, config, { source: '<template><div>REWRITTEN</div></template>' })
+      expect(rewritten.html).toContain('REWRITTEN')
+
+      const { html, sourceFiles } = await renderer.render(path, config)
+      expect(html).toContain('ORIGINAL')
+      expect(sourceFiles).toEqual([path])
     } finally {
       await renderer.close()
     }

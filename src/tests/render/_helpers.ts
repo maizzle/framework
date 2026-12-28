@@ -1,10 +1,11 @@
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, realpathSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 export function createTempProject() {
   const dir = mkdtempSync(join(tmpdir(), 'maizzle-render-'))
-  return dir
+  // The temp folder is a symlink on macOS, but Vite and process.cwd() use real paths
+  return realpathSync(dir)
 }
 
 export function writeSfc(dir: string, path: string, content: string) {

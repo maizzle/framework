@@ -12,6 +12,7 @@ const merge = createDefu((obj, key, value) => {
   }
 })
 import { defaults } from './defaults.ts'
+import { cloneConfig } from '../utils/cloneConfig.ts'
 import type { MaizzleConfig } from '../types/index.ts'
 
 export { defineConfig } from '../composables/defineConfig.ts'
@@ -69,7 +70,8 @@ function normalizeConfig(
   fileConfig: Partial<MaizzleConfig>,
   cwd: string,
 ): MaizzleConfig {
-  const merged = merge(programmaticConfig, fileConfig, defaults) as MaizzleConfig
+  // Clone defaults, since the merged config keeps references to the objects in them
+  const merged = merge(programmaticConfig, fileConfig, cloneConfig(defaults)) as MaizzleConfig
 
   // Check if root was explicitly provided before resolving
   const hasExplicitRoot = !!(programmaticConfig.root ?? fileConfig.root)
@@ -106,7 +108,7 @@ function normalizeConfig(
       ? merged.components.source
       : [merged.components.source]
 
-    merged.components.source = dirs.map(entry => {
+    const source = dirs.map(entry => {
       if (typeof entry === 'string') {
         return entry.startsWith('/') ? entry : resolve(cwd, entry)
       }
@@ -115,6 +117,7 @@ function normalizeConfig(
         path: entry.path.startsWith('/') ? entry.path : resolve(cwd, entry.path),
       }
     })
+    merged.components = { ...merged.components, source }
   }
 
   /**

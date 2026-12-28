@@ -179,4 +179,26 @@ describe('resolveConfig', () => {
     expect(config.foo).toBe('bar')
     expect((config as any).myData).toEqual({ nested: true })
   })
+
+  it('does not carry resolved paths over to the next call', async () => {
+    await resolveConfig({ root: 'emails' }, join(tempDir, 'first'))
+    const config = await resolveConfig({}, join(tempDir, 'second'))
+
+    expect(config.css?.base).toBeUndefined()
+    expect(config.static?.source).toEqual([resolve(tempDir, 'second/public/**/*.*').replace(/\\/g, '/')])
+  })
+
+  it('does not carry changes to a resolved config over to the next call', async () => {
+    const config = await resolveConfig({}, tempDir)
+    config.css!.inline = false
+
+    expect((await resolveConfig({}, tempDir)).css?.inline).toBe(true)
+  })
+
+  it('does not modify the config it is given', async () => {
+    const config = { components: { source: 'shared' } }
+    await resolveConfig(config, tempDir)
+
+    expect(config).toEqual({ components: { source: 'shared' } })
+  })
 })

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { rmSync, readFileSync, existsSync } from 'node:fs'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { rmSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ViteDevServer } from 'vite'
 import { render } from '../../render/index.ts'
-import { createRenderer } from '../../render/createRenderer.ts'
+import { createRenderer, type Renderer } from '../../render/createRenderer.ts'
 import { normalizeComponentSources } from '../../utils/componentSources.ts'
 import { createTempProject, writeSfc } from './_helpers.ts'
 
@@ -512,6 +513,74 @@ describe('render', () => {
       }
     })
 
+    describe('watching prefixed sources', () => {
+      let server: ViteDevServer
+      let renderer: Renderer
+      let dtsPath: string
+
+      beforeEach(async () => {
+        writeSfc(tempDir, 'customs/card/Header.vue', '<template><div /></template>')
+        dtsPath = join(tempDir, '.maizzle/prefixed-components.d.ts')
+
+        renderer = await createRenderer({
+          dts: true,
+          root: tempDir,
+          componentDirs: normalizeComponentSources(
+            [{ path: 'customs', prefix: 'Custom' }],
+            tempDir,
+          ),
+          vite: {
+            plugins: [{
+              name: 'capture-server',
+              configureServer(devServer) {
+                server = devServer
+              },
+            }],
+          },
+        })
+      })
+
+      afterEach(() => renderer.close())
+
+      it('updates the d.ts when a component is added or removed', async () => {
+        const file = join(tempDir, 'customs/card/Footer.vue')
+
+        writeSfc(tempDir, 'customs/card/Footer.vue', '<template><div /></template>')
+        server.watcher.emit('add', file)
+        await vi.waitFor(() => expect(readFileSync(dtsPath, 'utf-8')).toContain('CustomCardFooter:'))
+
+        rmSync(file)
+        server.watcher.emit('unlink', file)
+        await vi.waitFor(() => expect(readFileSync(dtsPath, 'utf-8')).not.toContain('CustomCardFooter:'))
+
+        expect(readFileSync(dtsPath, 'utf-8')).toContain('CustomCardHeader:')
+      })
+
+      it.each([
+        ['outside the source', 'other/Footer.vue'],
+        ['that are not components', 'customs/card/notes.txt'],
+      ])('ignores files %s', async (_, file) => {
+        writeFileSync(dtsPath, 'untouched')
+        server.watcher.emit('add', join(tempDir, file))
+
+        await new Promise(resolve => setTimeout(resolve, 100))
+        expect(readFileSync(dtsPath, 'utf-8')).toBe('untouched')
+      })
+    })
+
+    it('writes d.ts files to resources/js/types/maizzle in Laravel projects', async () => {
+      writeSfc(tempDir, 'artisan', '')
+
+      const renderer = await createRenderer({ dts: true, root: tempDir })
+
+      try {
+        expect(existsSync(join(tempDir, 'resources/js/types/maizzle/attributes.d.ts'))).toBe(true)
+        expect(existsSync(join(tempDir, '.maizzle/attributes.d.ts'))).toBe(false)
+      } finally {
+        await renderer.close()
+      }
+    })
+
     it('emits an attributes.d.ts typing no-base-url when dts: true', async () => {
       const renderer = await createRenderer({ dts: true, root: tempDir })
 
@@ -693,6 +762,23 @@ describe('render', () => {
 
       // Marked custom → stays a raw element, the component is not used.
       expect(result.html).not.toContain('class="vue-wrapper"')
+      expect(result.html).toContain('<custom-box>content</custom-box>')
+    })
+
+    it.each([
+      ['string', 'custom-box'],
+      ['RegExp', /^custom-/],
+    ])('accepts a single %s outside an array', async (_, customElements) => {
+      writeSfc(tempDir, 'components/CustomBox.vue', `
+        <template>
+          <div class="vue-wrapper"><slot /></div>
+        </template>
+      `)
+
+      const result = await render(`
+        <template><custom-box>content</custom-box></template>
+      `, { root: tempDir, vue: { customElements } })
+
       expect(result.html).toContain('<custom-box>content</custom-box>')
     })
 

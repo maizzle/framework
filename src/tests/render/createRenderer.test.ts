@@ -253,6 +253,24 @@ describe('createRenderer', () => {
     }
   })
 
+  it('compiles a source override for a template it already rendered, without keeping it', async () => {
+    writeSfc(tempDir, 'emails/test.vue', '<template><div>ORIGINAL</div></template>')
+
+    const path = join(tempDir, 'emails/test.vue')
+    const renderer = await createRenderer({ root: tempDir })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      expect((await renderer.render(path, config)).html).toContain('ORIGINAL')
+
+      const source = '<template><div>REWRITTEN</div></template>'
+      expect((await renderer.render(path, config, { source })).html).toContain('REWRITTEN')
+
+      expect((await renderer.render(path, config)).html).toContain('ORIGINAL')
+    } finally {
+      await renderer.close()
+    }
+  })
+
   it('invalidateAll clears the module graph without error', async () => {
     const renderer = await createRenderer({ root: tempDir })
     try {
@@ -339,5 +357,12 @@ describe('createRenderer', () => {
     const result = await render(join(tempDir, 'page.md'), { useTransformers: false })
     expect(result.html).toContain('<table class="w-full">')
     expect(result.html).toContain('style="color:')
+  })
+
+  it('wraps an indented markdown code block in a table', async () => {
+    writeFileSync(join(tempDir, 'page.md'), '# Title\n\n    const x = 1\n')
+    const result = await render(join(tempDir, 'page.md'), { useTransformers: false })
+    expect(result.html).toContain('<table class="w-full">')
+    expect(result.html).toContain('const x = 1')
   })
 })

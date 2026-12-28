@@ -588,6 +588,32 @@ describe('tailwindcss', () => {
       expect(result).toContain('linear-gradient(45deg, #625fff, #f6339a)')
     })
 
+    it.each([
+      ['bg-linear-[25deg,red_5%,yellow_60%,lime]', 'linear-gradient(25deg, red 5%, #ff0 60%, #0f0)'],
+      ['bg-linear-[to_right_in_oklab,red,lime]', 'linear-gradient(to right, red, #0f0)'],
+      ['bg-radial-[red,lime]', 'radial-gradient(red, #0f0)'],
+      ['bg-radial-[in_oklab,red,lime]', 'radial-gradient(red, #0f0)'],
+      ['bg-conic-[from_45deg,red,lime]', 'conic-gradient(from 45deg, red, #0f0)'],
+    ])('does not add stops to a complete gradient (%s)', async (classes, expected) => {
+      const result = await gradient(classes)
+
+      expect(result).toContain(`background-image: ${expected}`)
+    })
+
+    it('supports a complete gradient from a CSS variable', async () => {
+      const html = `<style>${tw} :root { --brand: 45deg, red, lime }</style>`
+        + '<div class="bg-linear-(--brand)">x</div>'
+      const result = await run(html, undefined, { postcss: { removeAtRules: [] } })
+
+      expect(result).toContain('background-image: linear-gradient(45deg, red, #0f0)')
+    })
+
+    it('adds stops to a custom position', async () => {
+      const result = await gradient('bg-radial-[at_25%_25%] from-red-500 to-green-600')
+
+      expect(result).toContain('background-image: radial-gradient(at 25% 25%, #fb2c36, #00a544)')
+    })
+
     it('strips the interpolation method from radial gradients', async () => {
       const result = await gradient('bg-radial from-red-500 to-green-600')
 

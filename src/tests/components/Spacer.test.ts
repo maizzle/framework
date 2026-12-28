@@ -137,6 +137,12 @@ describe('Spacer', () => {
       // 5 emsps × 16px = 80px base, 360/80 = 4.5 → 450%
       expect(html).toContain('mso-font-width:450%')
     })
+
+    it.each([0, '0', '0px', 'auto'])('omits mso-font-width when width is %j', async (width) => {
+      const html = await renderSSR({ type: 'horizontal', width })
+      expect(html).toContain('font-size: 16px;"></i>')
+      expect(html).not.toContain('mso-font-width')
+    })
   })
 
   describe('outlookFallback=false', () => {

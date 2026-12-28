@@ -164,6 +164,11 @@ describe('filters', () => {
         .toBe('<p>One <img src="a.png"> two...</p>')
     })
 
+    it('keeps all markup when there are more tags than placeholders', () => {
+      const content = '<b>x</b>'.repeat(3100)
+      expect(run(`<p append="!">${content}</p>`)).toBe(`<p>${content}!</p>`)
+    })
+
     it('passes nested markup to custom filters', () => {
       const result = run('<p strip-tags>Hi <b>x</b></p>', {
         'strip-tags': str => str.replace(/<[^>]+>/g, ''),

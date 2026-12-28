@@ -293,7 +293,7 @@ export async function createRenderer(
   let virtualSfcLock: Promise<void> = Promise.resolve()
 
   /**
-   * Per-render source overrides keyed by absolute template path. Lets the
+   * Per-render source overrides keyed by template module id. Lets the
    * build's beforeRender event rewrite a template's source before compile
    * while keeping the real file id — so relative imports, asset URLs and
    * component resolution still resolve against the actual file location
@@ -338,7 +338,7 @@ export async function createRenderer(
       {
         name: 'maizzle:source-override',
         load(id) {
-          const override = sourceOverrides.get(id.split('?')[0])
+          const override = sourceOverrides.get(id)
           if (override !== undefined) return override
         },
       },
@@ -577,8 +577,9 @@ export async function createRenderer(
         } else {
           /**
            * Vite resolves symlinks and plugins can add a query, so the module
-           * can have a different path than the input. Everything below must
-           * use the resolved path, without the query.
+           * can have a different path than the input. Overrides must use the
+           * exact id: Vue loads a template's <style> and <script> blocks
+           * from the same path, with a query, and they need their own code.
            */
           const mod = await server.moduleGraph.ensureEntryFromUrl(input, true)
           entryFile = mod.id!.split('?')[0]
@@ -591,14 +592,14 @@ export async function createRenderer(
            */
           const hasOverride = opts?.source !== undefined
           if (hasOverride) {
-            sourceOverrides.set(entryFile, opts!.source!)
+            sourceOverrides.set(mod.id!, opts!.source!)
             server.moduleGraph.invalidateModule(mod)
           }
           try {
             component = (await server.ssrLoadModule(input)).default
           } finally {
             if (hasOverride) {
-              sourceOverrides.delete(entryFile)
+              sourceOverrides.delete(mod.id!)
               server.moduleGraph.invalidateModule(mod)
             }
           }

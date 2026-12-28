@@ -293,6 +293,28 @@ describe('createRenderer', () => {
     }
   })
 
+  it('compiles a source override for a template with script and style blocks', async () => {
+    const source = (text: string) => `
+      <script lang="ts">export const a: string = '${text}'</script>
+      <script setup lang="ts">const b: string = '${text}'</script>
+      <template><div>{{ a }} {{ b }}</div></template>
+      <style>.x { color: red }</style>
+    `
+    writeSfc(tempDir, 'emails/test.vue', source('ORIGINAL'))
+
+    const path = join(tempDir, 'emails/test.vue')
+    const renderer = await createRenderer({ root: tempDir })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      const rewritten = await renderer.render(path, config, { source: source('REWRITTEN') })
+      expect(rewritten.html).toContain('REWRITTEN REWRITTEN')
+
+      expect((await renderer.render(path, config)).html).toContain('ORIGINAL ORIGINAL')
+    } finally {
+      await renderer.close()
+    }
+  })
+
   it('supports templates that a Vite plugin resolves with a query', async () => {
     writeSfc(tempDir, 'emails/test.vue', '<template><div>ORIGINAL</div></template>')
 

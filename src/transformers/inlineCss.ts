@@ -99,8 +99,8 @@ export function inlineCssDom(dom: ChildNode[], options: InlineCssOptions = {}): 
   // Configure Juice static properties
   juice.styleToAttribute = styleToAttribute ?? {}
   juice.excludedProperties = ['--tw-shadow', ...(excludedProperties ?? [])]
-  juice.widthElements = (widthElements ?? ['img', 'video']).map(i => i.toUpperCase()) as unknown as HTMLElement[]
-  juice.heightElements = (heightElements ?? ['img', 'video']).map(i => i.toUpperCase()) as unknown as HTMLElement[]
+  juice.widthElements = (widthElements ?? ['img', 'video']).map(i => i.toUpperCase())
+  juice.heightElements = (heightElements ?? ['img', 'video']).map(i => i.toUpperCase())
 
   // Reset to defaults each call so a previous template's custom code blocks
   // don't accumulate on juice's module-global state, then add this call's.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, createStaticVNode, useAttrs } from 'vue'
+import { computed, createStaticVNode, useAttrs } from 'vue'
 import { twMerge } from '../utils/twMerge'
 import { hasWidthUtility, nextId, normalizeToPixels, outlookFallbackProp } from './utils.ts'
 import { useOutlookFallback } from '../composables/useOutlookFallback'
@@ -53,8 +53,6 @@ const props = defineProps({
 })
 
 const outlookFallback = useOutlookFallback(props.outlookFallback)
-
-provide('containerWidth', computed(() => props.width))
 
 const useMarker = outlookFallback && props.width == null
 const msoId = useMarker ? nextId('c') : null

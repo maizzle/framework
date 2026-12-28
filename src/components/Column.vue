@@ -54,11 +54,6 @@ const count = computed(() => columnCount?.value ?? 2)
 const useMarker = props.width == null
 const colId = useMarker ? nextId('co') : null
 
-const minWidth = computed(() => {
-  if (props.width != null) return normalizeToPixels(props.width)
-  return `__MAIZZLE_COLW_${colId}__`
-})
-
 const msoWidth = computed(() => {
   if (props.width != null) return normalizeToPixels(props.width)
   return `__MAIZZLE_COLW_${colId}__`
@@ -86,7 +81,7 @@ const mergedClass = computed(() => {
 })
 
 const styles = computed(() =>
-  props.width != null ? undefined : `min-width: ${minWidth.value};`
+  props.width != null ? undefined : `min-width: ${msoWidth.value};`
 )
 
 const tdStyle = computed(() => {

@@ -14,6 +14,16 @@ describe('markdownExtract', () => {
     expect(result?.code).toContain('content="**hi**"')
   })
 
+  it('removes the shared indentation from slot content', () => {
+    const result = transform('<Markdown>\n    # Title\n\n      nested\n  </Markdown>', '/x/a.vue')
+    expect(result?.code).toContain('content="# Title\n\n  nested"')
+  })
+
+  it('supports slot content starting with a non-breaking space', () => {
+    const result = transform('<Markdown>\u00a0**hi**</Markdown>', '/x/a.vue')
+    expect(result?.code).toContain('content="\u00a0**hi**"')
+  })
+
   it('leaves a tag that already has a :content binding untouched', () => {
     expect(transform('<Markdown :content="md">ignored</Markdown>', '/x/a.vue')).toBeUndefined()
   })

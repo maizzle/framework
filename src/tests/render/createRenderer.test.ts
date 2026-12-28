@@ -293,10 +293,11 @@ describe('createRenderer', () => {
     }
   })
 
-  it('compiles a source override for a template with script and style blocks', async () => {
+  // Vue compiles <script lang="tsx"> as a separate module, but inlines <script lang="ts">
+  it.each(['ts', 'tsx'])('compiles a source override for a template with %s script and style blocks', async (lang) => {
     const source = (text: string) => `
-      <script lang="ts">export const a: string = '${text}'</script>
-      <script setup lang="ts">const b: string = '${text}'</script>
+      <script lang="${lang}">export const a: string = '${text}'</script>
+      <script setup lang="${lang}">const b: string = '${text}'</script>
       <template><div>{{ a }} {{ b }}</div></template>
       <style>.x { color: red }</style>
     `
@@ -306,10 +307,13 @@ describe('createRenderer', () => {
     const renderer = await createRenderer({ root: tempDir })
     const config = await resolveConfig({ root: tempDir })
     try {
-      const rewritten = await renderer.render(path, config, { source: source('REWRITTEN') })
-      expect(rewritten.html).toContain('REWRITTEN REWRITTEN')
+      const first = await renderer.render(path, config, { source: source('FIRST') })
+      expect(first.html).toContain('FIRST FIRST')
 
       expect((await renderer.render(path, config)).html).toContain('ORIGINAL ORIGINAL')
+
+      const second = await renderer.render(path, config, { source: source('SECOND') })
+      expect(second.html).toContain('SECOND SECOND')
     } finally {
       await renderer.close()
     }

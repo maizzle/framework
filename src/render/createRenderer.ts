@@ -591,16 +591,20 @@ export async function createRenderer(
            * leaks into a later render of the same path.
            */
           const hasOverride = opts?.source !== undefined
+          // Vue compiles some blocks as separate modules of the same file, like <script lang="tsx">
+          const invalidateFile = () => {
+            for (const m of server.moduleGraph.getModulesByFile(mod.file!)!) server.moduleGraph.invalidateModule(m)
+          }
           if (hasOverride) {
             sourceOverrides.set(mod.id!, opts!.source!)
-            server.moduleGraph.invalidateModule(mod)
+            invalidateFile()
           }
           try {
             component = (await server.ssrLoadModule(input)).default
           } finally {
             if (hasOverride) {
               sourceOverrides.delete(mod.id!)
-              server.moduleGraph.invalidateModule(mod)
+              invalidateFile()
             }
           }
         }

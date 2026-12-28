@@ -515,9 +515,9 @@ export async function createRenderer(
    * unplugin appear as real static imports, so built-ins and userland
    * components are all reachable here. node_modules deps are skipped.
    */
-  function collectSourceFiles(entryId: string): string[] | undefined {
-    const mods = server.moduleGraph.getModulesByFile(normalizePath(entryId))
-    if (!isAbsolute(entryId) || !mods || mods.size === 0) return undefined
+  function collectSourceFiles(entryFile: string): string[] | undefined {
+    const mods = server.moduleGraph.getModulesByFile(normalizePath(entryFile))
+    if (!isAbsolute(entryFile) || !mods || mods.size === 0) return undefined
     const builtinsDir = normalizePath(frameworkComponentsDir)
     const files = new Set<string>()
     const visited = new Set<unknown>()
@@ -549,7 +549,7 @@ export async function createRenderer(
       let component: Component
       let configKey: InjectionKey<MaizzleConfig>
       let contextKey: InjectionKey<RenderContext>
-      let entryId: string | undefined
+      let entryFile: string | undefined
 
       if (typeof input === 'string') {
         /**
@@ -576,11 +576,12 @@ export async function createRenderer(
           }
         } else {
           /**
-           * Vite resolves symlinks, so the module id can be a different
-           * path than the input. Everything below must use the id.
+           * Vite resolves symlinks and plugins can add a query, so the module
+           * can have a different path than the input. Everything below must
+           * use the resolved path, without the query.
            */
           const mod = await server.moduleGraph.ensureEntryFromUrl(input, true)
-          entryId = mod.id!
+          entryFile = mod.id!.split('?')[0]
 
           /**
            * A beforeRender handler may have rewritten the source. Register it
@@ -590,14 +591,14 @@ export async function createRenderer(
            */
           const hasOverride = opts?.source !== undefined
           if (hasOverride) {
-            sourceOverrides.set(entryId, opts!.source!)
+            sourceOverrides.set(entryFile, opts!.source!)
             server.moduleGraph.invalidateModule(mod)
           }
           try {
             component = (await server.ssrLoadModule(input)).default
           } finally {
             if (hasOverride) {
-              sourceOverrides.delete(entryId)
+              sourceOverrides.delete(entryFile)
               server.moduleGraph.invalidateModule(mod)
             }
           }
@@ -731,7 +732,7 @@ export async function createRenderer(
         html = html.replace(/<body([^>]*)>/, `<body$1>${previewHtml}`)
       }
 
-      const sourceFiles = entryId ? collectSourceFiles(entryId) : undefined
+      const sourceFiles = entryFile ? collectSourceFiles(entryFile) : undefined
 
       return {
         html,

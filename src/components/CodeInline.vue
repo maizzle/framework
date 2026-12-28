@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createStaticVNode, type PropType } from 'vue'
 import { twMerge } from '../utils/twMerge'
+import { vnodesToText } from './utils.ts'
 import { codeToHtml, getSingletonHighlighter, type BundledLanguage, type BundledTheme } from 'shiki'
 
 export default {
@@ -36,16 +37,7 @@ export default {
     }
   },
   async setup(props, { slots, attrs }) {
-    let source = props.code
-
-    if (!source) {
-      const slotContent = slots.default?.()
-      source = slotContent
-        ?.map((vnode: any) => (typeof vnode.children === 'string' ? vnode.children : ''))
-        .join('') ?? ''
-    }
-
-    source = source.trim()
+    const source = (props.code || vnodesToText(slots.default?.())).trim()
 
     if (!source) {
       return () => createStaticVNode('', 0)

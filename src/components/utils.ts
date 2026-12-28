@@ -55,6 +55,17 @@ export const outlookFallbackProp = {
   default: null,
 } as const
 
+/** Get the text in slot content, including text inside nested elements. */
+export function vnodesToText(nodes: unknown): string {
+  if (nodes == null || nodes === false || nodes === true) return ''
+  if (typeof nodes === 'string' || typeof nodes === 'number') return String(nodes)
+  if (Array.isArray(nodes)) return nodes.map(vnodesToText).join('')
+  if (typeof nodes === 'object' && 'children' in (nodes as Record<string, unknown>)) {
+    return vnodesToText((nodes as { children: unknown }).children)
+  }
+  return ''
+}
+
 /**
  * Default utility classes for a code-block `<pre>`. `whitespace-pre!` is
  * forced important so Gmail's stylesheet can't reset it to `normal`, and

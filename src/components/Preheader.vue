@@ -2,6 +2,7 @@
 import { useSlots, computed, inject } from 'vue'
 import { RenderContextKey } from '../composables/renderContext'
 import { outputMarkers } from '../utils/output-markers'
+import { vnodesToText } from './utils.ts'
 
 const props = defineProps({
   /**
@@ -15,16 +16,6 @@ const props = defineProps({
 })
 
 const slots = useSlots()
-
-function vnodesToText(nodes: unknown): string {
-  if (nodes == null || nodes === false || nodes === true) return ''
-  if (typeof nodes === 'string' || typeof nodes === 'number') return String(nodes)
-  if (Array.isArray(nodes)) return nodes.map(vnodesToText).join('')
-  if (typeof nodes === 'object' && 'children' in (nodes as Record<string, unknown>)) {
-    return vnodesToText((nodes as { children: unknown }).children)
-  }
-  return ''
-}
 
 /**
  * Inbox preview budget. Pad with invisible fillers so the client

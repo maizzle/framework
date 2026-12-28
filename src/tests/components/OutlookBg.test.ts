@@ -139,6 +139,16 @@ describe('OutlookBg', () => {
       expect(html).toContain('fillcolor="#ff0000"')
     })
 
+    it.each([
+      [true, 'true'],
+      [false, 'false'],
+    ])('uses fill=%s when fillcolor is empty', async (fill, expected) => {
+      const html = await render({ fillcolor: '', fill })
+
+      expect(html).toContain(`fill="${expected}"`)
+      expect(html).not.toContain('fillcolor=')
+    })
+
     it('color sets color on v:fill', async () => {
       const html = await render({ color: '#0000ff' })
 

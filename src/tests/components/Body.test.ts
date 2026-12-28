@@ -56,6 +56,16 @@ describe('Body', () => {
     expect(html).toContain('class="test"')
   })
 
+  it('renders boolean attributes as bare attribute names', async () => {
+    const html = await render({}, { hidden: true })
+    expect(html).toMatch(/<body[^>]* hidden>/)
+  })
+
+  it('adds ariaLabel to the article element', async () => {
+    const html = await render({ ariaLabel: 'Your receipt' })
+    expect(html).toMatch(/<div role="article"[^>]* aria-label="Your receipt"/)
+  })
+
   it('omits xml:lang when outlookFallback is false', async () => {
     const html = await render({ outlookFallback: false })
     expect(html).not.toContain('xml:lang')

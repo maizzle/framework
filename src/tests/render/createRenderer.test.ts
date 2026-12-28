@@ -33,6 +33,26 @@ describe('createRenderer', () => {
     expect(existsSync(join(cacheDir, 'deps'))).toBe(false)
   })
 
+  it('resolves defineProps() types imported from another file', async () => {
+    writeSfc(tempDir, 'types.ts', `export interface Props { name: string }`)
+    writeSfc(tempDir, 'emails/typed.vue', `
+      <script setup lang="ts">
+      import type { Props } from '../types'
+      defineProps<Props>()
+      </script>
+      <template><div>Hi {{ name }}</div></template>
+    `)
+
+    const renderer = await createRenderer({ root: tempDir })
+    const config = await resolveConfig({ root: tempDir })
+    try {
+      const { html } = await renderer.render(join(tempDir, 'emails/typed.vue'), config, { props: { name: 'Ava' } })
+      expect(html).toContain('Hi Ava')
+    } finally {
+      await renderer.close()
+    }
+  })
+
   it('merges definePreviewProps() under real props only when the config is flagged', async () => {
     writeSfc(tempDir, 'helpers.ts', `export const upper = (s: string) => s.toUpperCase()`)
     writeSfc(tempDir, 'emails/welcome.vue', `

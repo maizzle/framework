@@ -849,6 +849,11 @@ describe('base URL', () => {
       expect(result).not.toContain('cdn.example.com')
     })
 
+    it('leaves a quoted empty url() untouched', () => {
+      const html = '<style>.a { background: url("") }</style>'
+      expect(base(html, 'https://cdn.example.com/')).toBe(html)
+    })
+
     it('returns the HTML unchanged when the base option is falsy', () => {
       const html = '<a href="page.html">Link</a>'
       expect(base(html, '')).toBe(html)

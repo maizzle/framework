@@ -366,4 +366,16 @@ describe('serve dev server', () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toBe('png')
   }, 30000)
+
+  it('compiles the dev UI stylesheet', async () => {
+    server = await serve({ port: 3157, silent: true })
+
+    const file = resolve(import.meta.dirname, '../server/ui/main.css')
+    const res = await fetch(`${baseUrl()}/@fs/${file}`, { headers: { accept: 'text/css' } })
+    expect(res.status).toBe(200)
+
+    const css = await res.text()
+    expect(css).toContain('.animate-in {')
+    expect(css).toContain('.bg-background {')
+  }, 30000)
 })

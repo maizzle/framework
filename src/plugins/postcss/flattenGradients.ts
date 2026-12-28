@@ -50,7 +50,6 @@ interface UtilityInfo {
 }
 
 const GRADIENT_UTILITY_RE = /^(from|via|to)-|^bg-(linear|radial|conic)\b/
-const GENERATED_RE = /^bg-(linear|radial|conic)-gradient-/
 /**
  * Color-interpolation method Tailwind appends to the position (e.g.
  * `in oklab`, `in oklch longer hue`). It always trails the direction and
@@ -63,6 +62,15 @@ function selectorToClass(selector: string): string | null {
   const match = selector.match(/^\.((?:\\.|[^\s,>+~.])+)$/)
   if (!match) return null
   return match[1].replace(/\\(.)/g, '$1')
+}
+
+/**
+ * Check if a rule is a gradient utility. Custom classes may have similar
+ * names, like `.to-do`, but only the utilities set `--tw-gradient-*`.
+ */
+function isGradientUtility(rule: Rule, cls: string): boolean {
+  return GRADIENT_UTILITY_RE.test(cls)
+    && rule.some(node => node.type === 'decl' && node.prop.startsWith('--tw-gradient-'))
 }
 
 /** Strip the interpolation method so `to top in oklab` becomes `to top`. */
@@ -82,7 +90,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
 
       root.walkRules((rule) => {
         const cls = selectorToClass(rule.selector)
-        if (!cls || !GRADIENT_UTILITY_RE.test(cls)) return
+        if (!cls || !isGradientUtility(rule, cls)) return
 
         const info = utilities.get(cls) ?? {}
 
@@ -124,6 +132,9 @@ export default (combos: GradientCombo[] = []): Plugin => {
         utilities.set(cls, info)
       })
 
+      // Leave out classes that only look like gradient utilities, so elements keep them.
+      for (const combo of combos) combo.classes = combo.classes.filter(cls => utilities.has(cls))
+
       // Emit one flat rule per combo.
       for (const combo of combos) {
         const fnClass = combo.classes.find(c => /^bg-(linear|radial|conic)\b/.test(c))
@@ -141,8 +152,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
         let toPosition: string | undefined
 
         for (const cls of combo.classes) {
-          const info = utilities.get(cls)
-          if (!info) continue
+          const info = utilities.get(cls)!
           if (info.from !== undefined) from = info.from
           if (info.via !== undefined) via = info.via
           if (info.to !== undefined) to = info.to
@@ -186,7 +196,7 @@ export default (combos: GradientCombo[] = []): Plugin => {
       // Remove the now-dead gradient utility rules.
       root.walkRules((rule) => {
         const cls = selectorToClass(rule.selector)
-        if (cls && !GENERATED_RE.test(cls) && GRADIENT_UTILITY_RE.test(cls)) {
+        if (cls && isGradientUtility(rule, cls)) {
           rule.remove()
         }
       })

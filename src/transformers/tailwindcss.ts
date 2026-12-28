@@ -139,12 +139,13 @@ function sanitize(token: string): string {
  *
  * A gradient only works once its `bg-linear/radial/conic` direction class
  * combines with `from-*`/`via-*`/`to-*` stops on the same element. This
- * collects those per-element combos, rewrites each element to a single
- * readable class (e.g. `bg-linear-gradient-to-bl-from-indigo-50-to-indigo-600`),
- * and returns the combos so the flattenGradients plugin can emit one flat
- * `background-image` rule per unique combo.
+ * collects those per-element combos, each with a single readable class name
+ * (e.g. `bg-linear-gradient-to-bl-from-indigo-50-to-indigo-600`), so the
+ * flattenGradients plugin can emit one flat `background-image` rule
+ * per unique combo.
  */
-function collectGradientCombos(dom: ChildNode[]): GradientCombo[] {
+function collectGradientCombos(dom: ChildNode[]): Map<Element, GradientCombo> {
+  const byElement = new Map<Element, GradientCombo>()
   const bySignature = new Map<string, GradientCombo>()
   const usedNames = new Map<string, string>()
 
@@ -184,12 +185,24 @@ function collectGradientCombos(dom: ChildNode[]): GradientCombo[] {
       bySignature.set(signature, combo)
     }
 
-    // Replace the gradient utilities with the single generated class.
-    const rest = tokens.filter(t => !gradientClasses.includes(t))
-    el.attribs.class = [...rest, combo.className].join(' ')
+    byElement.set(el, combo)
   })
 
-  return [...bySignature.values()]
+  return byElement
+}
+
+/**
+ * Replace the gradient utilities on each element with the single generated
+ * class. Runs after compiling, when the flattenGradients plugin has left
+ * only actual Tailwind utilities in the combos.
+ */
+function applyGradientCombos(combos: Map<Element, GradientCombo>): void {
+  for (const [el, combo] of combos) {
+    if (!combo.classes.some(t => GRADIENT_FN_RE.test(t))) continue
+
+    const rest = el.attribs.class.split(/\s+/).filter(t => t && !combo.classes.includes(t))
+    el.attribs.class = [...rest, combo.className].join(' ')
+  }
 }
 
 /**
@@ -270,12 +283,11 @@ export async function tailwindcss(dom: ChildNode[], config: MaizzleConfig, fileP
   const scoped = config.css?.scopedSources !== false && !!sourceFiles?.length
 
   /**
-   * Collect gradient combos and rewrite elements to single classes.
-   * Runs after source directives are built (so the utility classes are
-   * still scanned) and only feeds the first Tailwind style tag, whose
-   * `:root` holds the theme colors the flat rules reference.
+   * Collect gradient combos. These only feed the first Tailwind style tag,
+   * whose `:root` holds the theme colors the flat rules reference, and
+   * elements are rewritten to single classes once that is compiled.
    */
-  const gradientCombos = hasTailwindStyles ? collectGradientCombos(dom) : []
+  const gradientCombos = hasTailwindStyles ? collectGradientCombos(dom) : new Map<Element, GradientCombo>()
   const firstTailwindStyle = tailwindFlags.indexOf(true)
 
   for (let i = 0; i < styleTags.length; i++) {
@@ -290,10 +302,11 @@ export async function tailwindcss(dom: ChildNode[], config: MaizzleConfig, fileP
       ? `${scoped ? rewriteImportsSourceNone(cssContent) : cssContent}\n${sourceDirectives}`
       : cssContent
 
-    const combos = i === firstTailwindStyle ? gradientCombos : []
+    const combos = i === firstTailwindStyle ? [...new Set(gradientCombos.values())] : []
 
     try {
       const optimized = await compileTailwindCss(fullCss, config, `${fromPath}?style=${i}`, combos)
+      if (i === firstTailwindStyle) applyGradientCombos(gradientCombos)
 
       // Replace the style tag's children with the compiled CSS
       node.children = [{

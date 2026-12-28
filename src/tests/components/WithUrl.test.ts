@@ -676,6 +676,23 @@ describe('WithUrl', () => {
       expect(wrapper.find('img').attributes('src')).toBe('https://cdn.example.com/x.jpg')
     })
 
+    it('passes through null and text children of elements', () => {
+      const wrapper = mount(WithUrl, {
+        props: { base: 'https://cdn.example.com/' },
+        slots: { default: () => h('p', [null, 'Hi', h('img', { src: 'x.jpg' })]) },
+      })
+      expect(wrapper.text()).toBe('Hi')
+      expect(wrapper.find('img').attributes('src')).toBe('https://cdn.example.com/x.jpg')
+    })
+
+    it('handles an empty Fragment', () => {
+      const wrapper = mount(WithUrl, {
+        props: { base: 'https://cdn.example.com/' },
+        slots: { default: () => [h(Fragment), h('img', { src: 'x.jpg' })] },
+      })
+      expect(wrapper.find('img').attributes('src')).toBe('https://cdn.example.com/x.jpg')
+    })
+
     it('leaves absolute candidates in a srcset untouched', () => {
       const wrapper = mount(WithUrl, {
         props: { base: 'https://cdn.example.com/' },

@@ -2,11 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import Preheader from '../../components/Preheader.vue'
+import { RenderContextKey, type RenderContext } from '../../composables/renderContext.ts'
 
-function render(slot?: unknown, props: Record<string, unknown> = {}) {
+function render(slot?: unknown, props: Record<string, unknown> = {}, renderContext?: RenderContext) {
   const app = createSSRApp({
     render: () => h(Preheader, props, slot ? { default: () => slot } : undefined),
   })
+  if (renderContext) app.provide(RenderContextKey, renderContext)
 
   const ctx: Record<string, any> = {}
   return renderToString(app, ctx).then(() => {
@@ -28,6 +30,11 @@ describe('Preheader', () => {
     it('ends with a non-breaking space before closing div', async () => {
       const html = await render()
       expect(html).toContain('\u00A0</div>')
+    })
+
+    it('is marked as HTML-only content in a render', async () => {
+      const html = await render('Hello', {}, {} as RenderContext)
+      expect(html).toMatch(/__MZHO_[a-f0-9]{32}_1_S__<div[^>]*>Hello.*<\/div>__MZHO_[a-f0-9]{32}_1_E__/)
     })
   })
 
